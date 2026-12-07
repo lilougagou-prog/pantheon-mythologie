@@ -122,6 +122,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <style>
 #vHarmony{max-width:900px}
+#vHarmony:fullscreen{max-width:none;background:var(--bg);overflow:auto;padding:24px 4vw}
+#vHarmony:fullscreen .hfig{height:78vh}
+#vHarmony:fullscreen #hFull,#vHarmony:fullscreen #hPng,#vHarmony:fullscreen a.btn{display:none}
 .hfig{position:relative;height:min(92vw,620px);margin:14px 0 8px}.hfig svg{position:absolute;inset:0;width:100%;height:100%}
 .hbar{display:grid;grid-template-columns:6em minmax(0,1fr) 3.5em;gap:10px;align-items:center;margin:8px 0;font-weight:600}
 .hbar span:last-child{text-align:right;white-space:nowrap}
@@ -133,6 +136,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <p class="small mute" id="hName" style="margin:0"></p>
   <h2>L'harmonie du groupe</h2>
   <div class="seg" role="group" aria-label="Affichage" id="hMode"><button type="button" data-h="soi" aria-pressed="true">Comme on se voit</button><button type="button" data-h="autres" aria-pressed="false">Comme les autres nous voient</button><button type="button" data-h="ecarts" aria-pressed="false">Les écarts</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" id="hFull" type="button">Plein écran</button><button class="btn ghost" id="hPng" type="button">Télécharger l'image</button><span class="small mute" id="hPngMsg" style="align-self:center"></span></div>
   <div class="hfig"><svg id="hSvg" role="img" aria-label="Carte anonyme du groupe selon les quatre couleurs"></svg></div>
   <p class="small mute" id="hLegend"></p>
   <div class="hstats" id="hStats"></div>
@@ -449,6 +453,34 @@ function renderHarmony(){
     if(seen.length&&gaps/seen.length>=.4)tips.push([null,`Beaucoup d'écarts entre l'image de soi et le regard des autres (${gaps} sur ${seen.length}). Qu'est-ce qui, au quotidien, donne une image différente de ce que l'on pense montrer ?`])}
   $('hTips').innerHTML=tips.length?tips.map(([i,x])=>`<div class="insight" style="${i!=null?'border-color:'+col(i):''}">${x}</div>`).join(''):'<p class="small mute">Les pistes apparaîtront avec les premiers résultats.</p>';
 }
+if(!document.fullscreenEnabled)$('hFull').classList.add('hide');
+$('hFull').onclick=async()=>{try{await $('vHarmony').requestFullscreen()}catch(e){$('hFull').classList.add('hide')}};
+const HEX={R:'#e2412f',J:'#f2c230',V:'#3ea85a',B:'#2f6fd0'};
+function wrapText(ctx,txt,x,y,maxW,lh){const words=txt.split(' ');let line='';for(const w of words){const test=line?line+' '+w:w;if(ctx.measureText(test).width>maxW&&line){ctx.fillText(line,x,y);y+=lh;line=w}else line=test}if(line){ctx.fillText(line,x,y);y+=lh}return y}
+$('hPng').onclick=()=>{
+  const svg=$('hSvg'),w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return;
+  let src=svg.outerHTML.replace('<svg ',`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w*2}" height="${h*2}" font-family="Arial, sans-serif" color="#16181d" `);
+  src=src.replace(/var\(--([RJVB])\)/g,(m,k)=>HEX[k]).replace(/currentColor/g,'#16181d');
+  const img=new Image();
+  img.onload=()=>{
+    const W=1600,H=900,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,W,H);
+    x.fillStyle='#16181d';x.font='700 40px Arial';x.fillText("L'harmonie du groupe",40,64);
+    x.font='22px Arial';x.fillStyle='#5b6170';const modeTxt={soi:'Comme on se voit',autres:'Comme les autres nous voient',ecarts:'Les écarts (point : soi · cercle : les autres)'}[hMode];
+    x.fillText(($('gCur').textContent||JEU)+' · '+modeTxt,40,100);
+    const m=Math.min(w,h),side=760;x.drawImage(img,(w-m),(h-m),m*2,m*2,40,120,side,side);
+    let y=170;x.fillStyle='#16181d';x.font='700 28px Arial';x.fillText("L'énergie du groupe",860,y);y+=24;
+    document.querySelectorAll('#hBars .hbar').forEach((row,i)=>{const p=parseInt(row.lastElementChild.textContent)||0;y+=40;
+      x.fillStyle='#16181d';x.font='600 22px Arial';x.fillText(C[i].n,860,y);x.fillStyle='#e2e4ea';x.fillRect(980,y-20,480,24);x.fillStyle=HEX[C[i].k];x.fillRect(980,y-20,480*p/100,24);x.fillStyle='#16181d';x.fillText(p+' %',1475,y)});
+    y+=70;x.font='700 28px Arial';x.fillText('Pistes de discussion',860,y);y+=40;x.font='21px Arial';
+    document.querySelectorAll('#hTips .insight').forEach(d=>{x.fillStyle='#16181d';y=wrapText(x,d.textContent,880,y,680,30)+16});
+    cv.toBlob(b=>{if(!b){$('hPngMsg').textContent='Export impossible sur ce navigateur.';return}
+      const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='harmonie-'+JEU+'.png';document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000);$('hPngMsg').textContent='Image téléchargée ✓'},'image/png');
+  };
+  img.onerror=()=>{$('hPngMsg').textContent='Export impossible sur ce navigateur.'};
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(src);
+};
 const hRO=new ResizeObserver(()=>{if(!$('vHarmony').classList.contains('hide'))renderHarmony()});hRO.observe($('hSvg'));
 let curFerme=false;
 async function loadGroups(){
