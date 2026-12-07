@@ -9,7 +9,7 @@
 //   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
 //   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
 // Actions animatrice (en-tête x-owner-preview-key = OWNER_PREVIEW_KEY) : admin_check,
-//   admin_groupes, admin_creer, admin_cloturer, admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
+//   admin_groupes, admin_creer, admin_cloturer, admin_votes (ouvrir/fermer les votes), admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
 const crypto = require("crypto");
 const { neon } = require("@neondatabase/serverless");
 
@@ -60,6 +60,7 @@ async function ensureSchema(){
       closed_at TIMESTAMPTZ
     );
   `;
+  await db`ALTER TABLE couleurs_sessions ADD COLUMN IF NOT EXISTS votes_ouverts BOOLEAN NOT NULL DEFAULT false;`;
   await db`ALTER TABLE couleurs_votes ADD COLUMN IF NOT EXISTS color2 SMALLINT CHECK (color2 BETWEEN 0 AND 3);`;
   schemaReady = true;
 }
@@ -73,7 +74,7 @@ const scoresOk = s => Array.isArray(s) && s.length === 4 &&
 const nomAffiche = p => (p.prenom ? p.prenom.trim()[0].toUpperCase() + ". " : "") + p.nom;
 
 async function groupe(db, jeu){
-  const rows = await db`SELECT jeu, nom, closed_at FROM couleurs_sessions WHERE jeu = ${jeu}`;
+  const rows = await db`SELECT jeu, nom, closed_at, votes_ouverts FROM couleurs_sessions WHERE jeu = ${jeu}`;
   return rows[0] || null;
 }
 const ferme = g => !!(g && g.closed_at);
@@ -154,6 +155,13 @@ module.exports = async function handler(req, res){
         return;
       }
 
+      if(action === "admin_votes"){
+        await db`INSERT INTO couleurs_sessions (jeu, nom) VALUES (${jeu}, ${jeu}) ON CONFLICT (jeu) DO NOTHING`;
+        await db`UPDATE couleurs_sessions SET votes_ouverts = ${body.ouvert === true} WHERE jeu = ${jeu}`;
+        res.status(200).json({ ok: true });
+        return;
+      }
+
       if(action === "admin_lire"){
         const participants = await db`
           SELECT id, nom, prenom, claimed_at, s FROM couleurs_participants
@@ -164,7 +172,7 @@ module.exports = async function handler(req, res){
           JOIN couleurs_participants p ON p.id = v.target WHERE p.session = ${jeu}
         `;
         const g = await groupe(db, jeu);
-        res.status(200).json({ participants, votes, nom: g ? g.nom : jeu, ferme: ferme(g) });
+        res.status(200).json({ participants, votes, nom: g ? g.nom : jeu, ferme: ferme(g), votes_ouverts: !!(g && g.votes_ouverts) });
         return;
       }
 
@@ -230,8 +238,12 @@ module.exports = async function handler(req, res){
     const me = await moi(db, body.id, body.token);
     if(!me){ res.status(403).json({ error: "Accès refusé." }); return; }
 
-    if((action === "enregistrer" || action === "voter") && ferme(await groupe(db, me.session))){
+    const g = await groupe(db, me.session);
+    if((action === "enregistrer" || action === "voter") && ferme(g)){
       res.status(423).json({ error: "Ce groupe est clôturé." }); return;
+    }
+    if(action === "voter" && !(g && g.votes_ouverts)){
+      res.status(409).json({ error: "Les votes ne sont pas encore ouverts." }); return;
     }
 
     if(action === "enregistrer"){
@@ -250,7 +262,7 @@ module.exports = async function handler(req, res){
         WHERE o.session = ${me.session} AND o.id <> ${me.id}
         ORDER BY o.nom, o.prenom
       `;
-      res.status(200).json({ membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote, mon_vote2: r.mon_vote2 })) });
+      res.status(200).json({ votes_ouverts: !!(g && g.votes_ouverts) && !ferme(g), membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote, mon_vote2: r.mon_vote2 })) });
       return;
     }
 

@@ -111,7 +111,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <p id="rSend" class="small" role="status"></p>
   <h3 style="margin-top:24px">Votez pour vos collègues</h3>
   <p class="small mute">Pour chaque collègue, choisissez la couleur que vous voyez le plus chez lui ou chez elle au travail et, si vous le souhaitez, une couleur secondaire. Votez pour les collègues que vous connaissez bien (au moins 3). Personne ne verra qui a voté quoi.</p>
-  <div class="field"><label for="vSearch">Chercher un collègue</label><input id="vSearch" type="search" autocomplete="off"></div>
+  <div class="field" id="vSearchBox"><label for="vSearch">Chercher un collègue</label><input id="vSearch" type="search" autocomplete="off"></div>
   <div id="rVote"><p class="small mute">Chargement de la liste…</p></div>
   <h3 style="margin-top:28px">Ce que les autres voient de moi</h3>
   <div id="rSeen"><p class="small mute">En attente des votes de vos collègues…</p></div>
@@ -122,6 +122,10 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <style>
 #vHarmony{max-width:900px}
+.step{padding:12px 0;border-bottom:1px solid var(--line)}.step:last-child{border:0}.step p{margin:4px 0 8px}
+.row-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.row-b a{display:inline-flex;align-items:center;text-decoration:none}
+#vProfils{max-width:900px}.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:700px){.pgrid{grid-template-columns:minmax(0,1fr)}}
+.pcol{border-radius:20px;overflow:hidden;background:var(--card)}.pcol .ph{padding:16px 18px}.pcol .ph h3{font-size:26px;margin:0}.pcol .fiche{margin:0;border-radius:0}
 #vHarmony:fullscreen{max-width:none;background:var(--bg);overflow:auto;padding:24px 4vw}
 #vHarmony:fullscreen .hfig{height:78vh}
 #vHarmony:fullscreen #hNames,#vHarmony:fullscreen #hFull,#vHarmony:fullscreen #hPng,#vHarmony:fullscreen a.btn{display:none}
@@ -132,6 +136,16 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 .hstats div{background:var(--card);border-radius:14px;padding:12px}.hstats b{display:block;font:800 28px Outfit}
 @media(max-width:600px){.hstats{grid-template-columns:minmax(0,1fr)}}
 </style>
+<main class="wrap hide" id="vProfils">
+  <h2>Les profils</h2>
+  <p class="mute">Les 4 couleurs, puis les 10 divinités. Une divinité « double » est attribuée quand les deux premières couleurs ont 2 points d'écart ou moins.</p>
+  <div class="row-b" style="margin-bottom:18px"><a class="btn" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint (avec notes)</a><a class="btn ghost" href="#animation">← Retour à l'animation</a></div>
+  <h3>Les 4 couleurs</h3>
+  <div class="pgrid" id="pCols"></div>
+  <h3 style="margin-top:26px">Les 10 divinités</h3>
+  <div id="pGods"></div>
+</main>
+
 <main class="wrap hide" id="vHarmony">
   <p class="small mute" id="hName" style="margin:0"></p>
   <h2>L'harmonie du groupe</h2>
@@ -185,7 +199,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
     <p class="small" id="bulkMsg" role="status"></p>
     <button class="btn" id="bulkGo">Ajouter à la liste</button>
   </div>
-  <a class="btn" href="#harmonie" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:4px">Diagramme de l'harmonie du groupe →</a>
+  <div class="panel">
+    <h3>Déroulé de la séance</h3>
+    <div class="step"><b>1. Chacun fait son test</b><p class="small mute" id="st1">Projetez le QR code ci-dessus.</p></div>
+    <div class="step"><b>2. Présentation des profils</b><div class="row-b"><a class="btn ghost" href="#profils">Voir les profils</a><a class="btn ghost" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint</a></div></div>
+    <div class="step"><b>3. Chacun évalue les autres</b><p class="small" id="st3"></p><button class="btn" id="voteBtn" type="button">Ouvrir les votes</button></div>
+    <div class="step"><b>4. Bilan sur toute l'équipe</b><div class="row-b"><a class="btn ghost" href="#harmonie">Diagramme de l'harmonie →</a></div></div>
+  </div>
   <div class="kpis" id="aKpis"></div>
   <p id="aGap"></p>
   <div class="panel"><h3>Participants</h3><div style="overflow-x:auto"><table class="stack"><thead><tr><th>Participant</th><th>Se voit</th><th>Divinité</th><th>Vu par les autres</th><th>Le plus compatible</th><th>Le plus différent</th><th></th></tr></thead><tbody id="aRows"></tbody></table></div></div>
@@ -248,7 +268,7 @@ const godKey=(s,gap)=>{const o=[0,1,2,3].sort((a,b)=>s[b]-s[a]||a-b);if(s[o[1]]>
 
 const PJEU=(new URLSearchParams(location.search).get('jeu')||'').replace(/[^\w-]/g,'').slice(0,40);
 let lastJeu=null;try{lastJeu=localStorage.getItem('c4-admin-jeu')}catch(e){}
-const isAdm=()=>location.hash==='#animation'||location.hash==='#harmonie';
+const isAdm=()=>['#animation','#harmonie','#profils'].includes(location.hash);
 const JEU=PJEU||(isAdm()?(lastJeu||'equipe'):'');
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -273,7 +293,7 @@ async function api(action,body={},admin=false){
     const j=await r.json().catch(()=>({}));return r.ok?{data:j,error:null}:{data:null,error:{status:r.status,message:j.error||'Erreur'}};
   }catch(e){return{data:null,error:{status:0,message:'Réseau indisponible'}}}}
 const sb=true;
-const views=['vHarmony','vNoLink','vHome','vQuiz','vResult','vLogin','vAdmin'];
+const views=['vProfils','vHarmony','vNoLink','vHome','vQuiz','vResult','vLogin','vAdmin'];
 const show=v=>{views.forEach(x=>$(x).classList.toggle('hide',x!==v));scrollTo(0,0)};
 
 /* ================= PARTICIPANT ================= */
@@ -345,7 +365,7 @@ function startPoll(){if(pollT)return;poll();pollT=setInterval(()=>{if(!document.
 async function poll(){
   if(!sb||!st.id)return;
   const [m,r]=await Promise.all([api('membres',{id:st.id,token:st.token}),api('resultat',{id:st.id,token:st.token})]);
-  if(!m.error)renderMembers(m.data.membres||[]);
+  if(!m.error)renderMembers(m.data.membres||[],m.data.votes_ouverts!==false);
   if(!r.error&&r.data)renderSeen(r.data);
 }
 function filterMem(){const q=($('vSearch').value||'').trim().toLowerCase();document.querySelectorAll('#rVote .mem').forEach(m=>m.classList.toggle('hide',!!q&&!m.dataset.n.includes(q)))}
@@ -353,8 +373,10 @@ function memHtml(x){const p=x.mon_vote??null,s=x.mon_vote2??null;
   return `<b>${esc(x.nom)}</b><div class="vl">Couleur principale</div><div class="cols" role="group" aria-label="Couleur principale pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-k="1" data-c="${i}" aria-pressed="${p===i}" style="background:${col(i)}">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:11px">${gn(i)}</small></button>`).join('')}</div>
   <div class="vl">Couleur secondaire (facultatif, touchez à nouveau pour l'enlever)</div><div class="cols s2" role="group" aria-label="Couleur secondaire pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-k="2" data-c="${i}" aria-pressed="${s===i}" ${p===null||p===i?'disabled':''} style="background:${col(i)}">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:11px">${gn(i)}</small></button>`).join('')}</div>`}
 let members=[];
-function renderMembers(list){
-  const sig=JSON.stringify(list.map(x=>[x.id,x.mon_vote,x.mon_vote2]));if(sig===memSig)return;memSig=sig;members=list.map(x=>({...x}));
+function renderMembers(list,open){
+  const sig=JSON.stringify([open,list.map(x=>[x.id,x.mon_vote,x.mon_vote2])]);if(sig===memSig)return;memSig=sig;members=list.map(x=>({...x}));
+  $('vSearchBox').classList.toggle('hide',!open);
+  if(!open){$('rVote').innerHTML='<div class="insight"><b>Les votes ne sont pas encore ouverts.</b><br>L\'animatrice va d\'abord présenter les profils. Cette page se mettra à jour toute seule dès l\'ouverture des votes.</div>';return}
   if(!list.length){$('rVote').innerHTML=`<p class="small mute">La liste de vos collègues n'est pas encore disponible. Elle se met à jour toute seule.</p>`;return}
   const done=list.filter(x=>x.mon_vote!=null).length;
   $('rVote').innerHTML=`<p class="small" id="vCount"><b>${done}/${list.length}</b> vote${done>1?'s':''} donné${done>1?'s':''}</p>`+members.map(x=>`<div class="mem" data-id="${esc(x.id)}" data-n="${esc(String(x.nom).toLowerCase())}">${memHtml(x)}</div>`).join('');filterMem();
@@ -368,7 +390,7 @@ $('rVote').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b||b
   if(p===prev.p&&s===prev.s)return;
   x.mon_vote=p;x.mon_vote2=s;box.innerHTML=memHtml(x);box.querySelector('.err')?.remove();
   const {error}=await api('voter',{id:st.id,token:st.token,target:x.id,color:p,color2:s});
-  if(error){x.mon_vote=prev.p;x.mon_vote2=prev.s;box.innerHTML=memHtml(x)+(error.status===423?'<p class="small err">Le groupe est clôturé : les votes sont fermés.</p>':'<p class="small err">Vote non enregistré, réessayez.</p>');return}
+  if(error){x.mon_vote=prev.p;x.mon_vote2=prev.s;box.innerHTML=memHtml(x)+(error.status===409?'<p class="small err">Les votes ne sont pas encore ouverts.</p>':error.status===423?'<p class="small err">Le groupe est clôturé : les votes sont fermés.</p>':'<p class="small err">Vote non enregistré, réessayez.</p>');return}
   memSig='';poll()};
 function renderSeen(r){
   const s=scores(),d=dom(s),v=(r.recus||[0,0,0,0]).map(Number),n=Number(r.votants)||0;
@@ -406,7 +428,7 @@ async function route(){
   const chk=await api('admin_check',{},true);
   if(chk.error){show('vLogin');$('lErr').textContent=chk.error.status===401?'Clé refusée.':'Connexion impossible pour le moment.';return}
   try{localStorage.setItem('c4-admin-jeu',JEU)}catch(e){}
-  if(location.hash==='#harmonie'){show('vHarmony');loadAdmin()}else{show('vAdmin');$('pLink').textContent=partLink();loadGroups();loadAdmin()}
+  if(location.hash==='#profils'){show('vProfils');renderProfils()}else if(location.hash==='#harmonie'){show('vHarmony');loadAdmin()}else{show('vAdmin');$('pLink').textContent=partLink();loadGroups();loadAdmin()}
   if(!adminT)adminT=setInterval(()=>{if(!document.hidden)loadAdmin()},5000);
 }
 window.addEventListener('hashchange',route);
@@ -485,7 +507,13 @@ $('hPng').onclick=()=>{
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(src);
 };
 const hRO=new ResizeObserver(()=>{if(!$('vHarmony').classList.contains('hide'))renderHarmony()});hRO.observe($('hSvg'));
-let curFerme=false;
+function renderProfils(){
+  $('pCols').innerHTML=C.map((c,i)=>`<div class="pcol"><div class="ph ${c.k}" style="background:${col(i)};color:${fg(i)}"><div style="font-size:30px;line-height:1">${c.s}</div><h3>${c.n} · ${gn(i)}</h3><div><b>${c.t}</b> · ${c.m}</div></div>
+    <div class="fiche"><div><b>Forces</b>${c.f}</div><div><b>Besoins</b>${c.b}</div><div><b>Sous stress</b>${c.x}</div><div><b>Au travail</b>${c.tr}</div><div><b>Quand il manage</b>${c.mg}</div><div><b>Pour bien communiquer</b>${c.c}</div></div></div>`).join('');
+  $('pGods').innerHTML=['R','J','V','B','RJ','RB','RV','JV','JB','VB'].map(k=>godCard(k,k.length>1?'Divinité double':'Divinité pure').replace(' · vos couleurs ',' · couleurs ')).join('');
+}
+let curFerme=false,votesOpen=false;
+$('voteBtn').onclick=async()=>{const b=$('voteBtn');b.disabled=true;const {error}=await api('admin_votes',{ouvert:!votesOpen},true);b.disabled=false;if(!error)loadAdmin()};
 async function loadGroups(){
   const {data,error}=await api('admin_groupes',{},true);if(error)return;
   const gs=data.groupes||[];
@@ -500,13 +528,17 @@ $('gClose').onclick=async()=>{const b=$('gClose');
 async function loadAdmin(){
   const {data,error}=await api('admin_lire',{},true);
   if(error){$('aStatus').textContent=error.status===401?'Clé refusée.':'Lecture impossible pour le moment.';return}
-  curFerme=!!data.ferme;$('gCur').textContent=data.nom||JEU;
+  curFerme=!!data.ferme;votesOpen=!!data.votes_ouverts;
+  $('voteBtn').textContent=votesOpen?'Fermer les votes':'Ouvrir les votes';$('voteBtn').disabled=curFerme;
+  $('st3').innerHTML=curFerme?'Groupe clôturé : les votes sont fermés.':votesOpen?'<b style="color:var(--V)">Votes ouverts</b> · les participants voient la liste de leurs collègues.':'<b>Votes fermés</b> · les participants attendent votre signal.';
+$('gCur').textContent=data.nom||JEU;
   $('gState').innerHTML=curFerme?'<b class="err">Clôturé</b> · les résultats sont conservés, plus personne ne peut répondre ni voter. Les participants peuvent toujours relire leur fiche.':'<b style="color:var(--V)">Ouvert</b> · les participants peuvent répondre et voter.';
   if($('gClose').dataset.ok!=='1')$('gClose').textContent=curFerme?'Rouvrir ce groupe':'Clôturer ce groupe';
   all=(data.participants||[]).map(x=>({...x,s:x.s?x.s.map(Number):null}));rows=all.filter(x=>x.s);votes=data.votes||[];
   all.forEach(r=>{r.v=[0,0,0,0];r.nv=0;});const byId=Object.fromEntries(all.map(r=>[r.id,r]));
   votes.forEach(x=>{const r=byId[x.target];if(!r)return;r.v[x.color]+=2;if(x.color2!==null&&x.color2!==undefined)r.v[x.color2]+=1;r.nv++});
   $('aStatus').textContent=`${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+  $('st1').textContent=`${rows.length} test${rows.length>1?'s':''} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''}. Projetez le QR code ci-dessus.`;
   renderAdmin();if(!$('vHarmony').classList.contains('hide'))renderHarmony();
 }
 function matchOf(e){const o=rows.filter(x=>x.id!==e.id);if(!o.length)return null;let b=o[0],w=o[0];for(const x of o){if(sim(e.s,x.s)>sim(e.s,b.s))b=x;if(sim(e.s,x.s)<sim(e.s,w.s))w=x}return{b,w,bs:sim(e.s,b.s)}}
