@@ -51,6 +51,7 @@ async function ensureSchema(){
       CHECK (voter <> target)
     );
   `;
+  await db`ALTER TABLE couleurs_votes ADD COLUMN IF NOT EXISTS color2 SMALLINT CHECK (color2 BETWEEN 0 AND 3);`;
   schemaReady = true;
 }
 
@@ -109,7 +110,7 @@ module.exports = async function handler(req, res){
           WHERE session = ${jeu} ORDER BY nom, prenom
         `;
         const votes = await db`
-          SELECT v.target, v.color FROM couleurs_votes v
+          SELECT v.target, v.color, v.color2 FROM couleurs_votes v
           JOIN couleurs_participants p ON p.id = v.target WHERE p.session = ${jeu}
         `;
         res.status(200).json({ participants, votes });
@@ -185,19 +186,22 @@ module.exports = async function handler(req, res){
 
     if(action === "membres"){
       const rows = await db`
-        SELECT o.id, o.nom, o.prenom, v.color AS mon_vote
+        SELECT o.id, o.nom, o.prenom, v.color AS mon_vote, v.color2 AS mon_vote2
         FROM couleurs_participants o
         LEFT JOIN couleurs_votes v ON v.voter = ${me.id} AND v.target = o.id
         WHERE o.session = ${me.session} AND o.id <> ${me.id}
         ORDER BY o.nom, o.prenom
       `;
-      res.status(200).json({ membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote })) });
+      res.status(200).json({ membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote, mon_vote2: r.mon_vote2 })) });
       return;
     }
 
     if(action === "voter"){
+      // Couleur principale obligatoire, secondaire facultative (différente de la principale)
       const color = Number(body.color);
-      if(!isUuid(body.target) || !Number.isInteger(color) || color < 0 || color > 3){
+      const color2 = body.color2 === null || body.color2 === undefined ? null : Number(body.color2);
+      const ok2 = color2 === null || (Number.isInteger(color2) && color2 >= 0 && color2 <= 3 && color2 !== color);
+      if(!isUuid(body.target) || !Number.isInteger(color) || color < 0 || color > 3 || !ok2){
         res.status(400).json({ error: "Vote invalide." }); return;
       }
       const t = await db`
@@ -206,17 +210,18 @@ module.exports = async function handler(req, res){
       `;
       if(!t.length){ res.status(403).json({ error: "Vote refusé." }); return; }
       await db`
-        INSERT INTO couleurs_votes (voter, target, color) VALUES (${me.id}, ${body.target}, ${color})
-        ON CONFLICT (voter, target) DO UPDATE SET color = EXCLUDED.color, created_at = now()
+        INSERT INTO couleurs_votes (voter, target, color, color2) VALUES (${me.id}, ${body.target}, ${color}, ${color2})
+        ON CONFLICT (voter, target) DO UPDATE SET color = EXCLUDED.color, color2 = EXCLUDED.color2, created_at = now()
       `;
       res.status(200).json({ ok: true });
       return;
     }
 
     if(action === "resultat"){
+      // Points reçus : 2 par couleur principale, 1 par couleur secondaire
       const recus = [0, 0, 0, 0];
-      const votes = await db`SELECT color FROM couleurs_votes WHERE target = ${me.id}`;
-      votes.forEach(v => { recus[v.color]++; });
+      const votes = await db`SELECT color, color2 FROM couleurs_votes WHERE target = ${me.id}`;
+      votes.forEach(v => { recus[v.color] += 2; if(v.color2 !== null) recus[v.color2] += 1; });
       let proche = null, oppose = null;
       if(me.s){
         const autres = await db`
@@ -230,7 +235,7 @@ module.exports = async function handler(req, res){
           if(!oppose || sim < oppose.sim) oppose = item;
         }
       }
-      res.status(200).json({ recus, proche, oppose });
+      res.status(200).json({ recus, votants: votes.length, proche, oppose });
       return;
     }
 

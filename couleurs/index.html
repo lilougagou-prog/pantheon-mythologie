@@ -51,6 +51,8 @@ nav i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right
 .cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .cols button{min-height:48px;border-radius:12px;border:3px solid transparent;color:#fff;font-weight:600;cursor:pointer;opacity:.35;font-size:15px}
 .cols button.J{color:#1a1500}.cols button[aria-pressed=true]{opacity:1;border-color:var(--ink)}
+.cols.s2 button{min-height:40px;font-size:13px}.cols button:disabled{opacity:.12;cursor:default}
+.vl{font-size:12px;color:var(--mute);margin:2px 0 -2px}
 .cmp{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:4px 10px;align-items:center;margin:14px 0}
 .cmp .t{height:12px;border-radius:4px}
 .lab{font-size:12px;color:var(--mute);grid-column:2}
@@ -102,7 +104,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <div id="rTop"></div>
   <p id="rSend" class="small" role="status"></p>
   <h3 style="margin-top:24px">Votez pour vos collègues</h3>
-  <p class="small mute">Choisissez la couleur que vous voyez chez chacun au travail. Votez pour les collègues que vous connaissez bien (au moins 3). Personne ne verra qui a voté quoi.</p>
+  <p class="small mute">Pour chaque collègue, choisissez la couleur que vous voyez le plus chez lui ou chez elle au travail et, si vous le souhaitez, une couleur secondaire. Votez pour les collègues que vous connaissez bien (au moins 3). Personne ne verra qui a voté quoi.</p>
   <div class="field"><label for="vSearch">Chercher un collègue</label><input id="vSearch" type="search" autocomplete="off"></div>
   <div id="rVote"><p class="small mute">Chargement de la liste…</p></div>
   <h3 style="margin-top:28px">Ce que les autres voient de moi</h3>
@@ -194,6 +196,8 @@ JB:{n:"Hermès",t:"L'ingénieux",d:"Messager des dieux, inventeur de la lyre dè
 VB:{n:"Hadès",t:"Le discret",d:"Calme, juste, organisé : Hadès gère le royaume le plus peuplé sans jamais faire de vagues. Bien plus fiable que sa réputation !",q:["Calme en toutes circonstances","Juste et respectueux des règles","Organisé, fiable, ne lâche rien","Écoute avant de parler"],x:["Si discret qu'on oublie son talent","Difficile à cerner, peu expansif","Lent à s'adapter aux changements","Garde tout pour lui, y compris ses bonnes idées"],p:"Tenir la boutique pendant que les autres font du bruit.",a:"Sa réputation, injustement sombre."}};
 // Deux couleurs « au coude à coude » (écart <= ECART points sur 20) = divinité double
 const ECART=2;
+// Divinité vue par les autres : double si la 2e couleur obtient au moins la moitié des points de la 1re
+const godSeen=v=>{const o=[0,1,2,3].sort((a,b)=>v[b]-v[a]||a-b);if(v[o[1]]>0&&v[o[1]]*2>=v[o[0]]){const k=[o[0],o[1]].sort();return C[k[0]].k+C[k[1]].k}return C[o[0]].k};
 const godKey=(s,gap)=>{const o=[0,1,2,3].sort((a,b)=>s[b]-s[a]||a-b);if(s[o[1]]>0&&s[o[0]]-s[o[1]]<=gap){const k=[o[0],o[1]].sort();return C[k[0]].k+C[k[1]].k}return C[o[0]].k};
 
 const JEU=((new URLSearchParams(location.search).get('jeu')||'equipe').replace(/[^\w-]/g,'').slice(0,40))||'equipe';
@@ -291,21 +295,29 @@ async function poll(){
   if(!r.error&&r.data)renderSeen(r.data);
 }
 function filterMem(){const q=($('vSearch').value||'').trim().toLowerCase();document.querySelectorAll('#rVote .mem').forEach(m=>m.classList.toggle('hide',!!q&&!m.dataset.n.includes(q)))}
+function memHtml(x){const p=x.mon_vote??null,s=x.mon_vote2??null;
+  return `<b>${esc(x.nom)}</b><div class="vl">Couleur principale</div><div class="cols" role="group" aria-label="Couleur principale pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-k="1" data-c="${i}" aria-pressed="${p===i}" style="background:${col(i)}">${c.s} ${c.n}</button>`).join('')}</div>
+  <div class="vl">Couleur secondaire (facultatif, touchez à nouveau pour l'enlever)</div><div class="cols s2" role="group" aria-label="Couleur secondaire pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-k="2" data-c="${i}" aria-pressed="${s===i}" ${p===null||p===i?'disabled':''} style="background:${col(i)}">${c.s} ${c.n}</button>`).join('')}</div>`}
+let members=[];
 function renderMembers(list){
-  const sig=JSON.stringify(list.map(x=>[x.id,x.mon_vote]));if(sig===memSig)return;memSig=sig;
+  const sig=JSON.stringify(list.map(x=>[x.id,x.mon_vote,x.mon_vote2]));if(sig===memSig)return;memSig=sig;members=list.map(x=>({...x}));
   if(!list.length){$('rVote').innerHTML=`<p class="small mute">La liste de vos collègues n'est pas encore disponible. Elle se met à jour toute seule.</p>`;return}
   const done=list.filter(x=>x.mon_vote!=null).length;
-  $('rVote').innerHTML=`<p class="small"><b>${done}/${list.length}</b> vote${done>1?'s':''} donné${done>1?'s':''}</p>`+list.map(x=>`<div class="mem" data-n="${esc(String(x.nom).toLowerCase())}"><b>${esc(x.nom)}</b><div class="cols" role="group" aria-label="Couleur pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-c="${i}" aria-pressed="${x.mon_vote===i}" style="background:${col(i)}">${c.s} ${c.n}</button>`).join('')}</div></div>`).join('');filterMem();
+  $('rVote').innerHTML=`<p class="small" id="vCount"><b>${done}/${list.length}</b> vote${done>1?'s':''} donné${done>1?'s':''}</p>`+members.map(x=>`<div class="mem" data-id="${esc(x.id)}" data-n="${esc(String(x.nom).toLowerCase())}">${memHtml(x)}</div>`).join('');filterMem();
 }
+
 $('vSearch').oninput=filterMem;
-$('rVote').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b||!sb)return;
-  const t=b.dataset.t,c=+b.dataset.c,grp=b.parentElement,prev=[...grp.children].map(x=>x.getAttribute('aria-pressed'));
-  [...grp.children].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-  const {error}=await api('voter',{id:st.id,token:st.token,target:t,color:c});
-  if(error){[...grp.children].forEach((x,i)=>x.setAttribute('aria-pressed',prev[i]));grp.insertAdjacentHTML('afterend','<p class="small err">Vote non enregistré, réessayez.</p>');return}
+$('rVote').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b||b.disabled||!sb)return;
+  const x=members.find(m=>m.id===b.dataset.t);if(!x)return;const box=b.closest('.mem'),c=+b.dataset.c;
+  const prev={p:x.mon_vote??null,s:x.mon_vote2??null};let p=prev.p,s=prev.s;
+  if(b.dataset.k==='1'){p=c;if(s===c)s=null}else{if(p===null||c===p)return;s=s===c?null:c}
+  if(p===prev.p&&s===prev.s)return;
+  x.mon_vote=p;x.mon_vote2=s;box.innerHTML=memHtml(x);box.querySelector('.err')?.remove();
+  const {error}=await api('voter',{id:st.id,token:st.token,target:x.id,color:p,color2:s});
+  if(error){x.mon_vote=prev.p;x.mon_vote2=prev.s;box.innerHTML=memHtml(x)+'<p class="small err">Vote non enregistré, réessayez.</p>';return}
   memSig='';poll()};
 function renderSeen(r){
-  const s=scores(),d=dom(s),v=(r.recus||[0,0,0,0]).map(Number),n=total(v);
+  const s=scores(),d=dom(s),v=(r.recus||[0,0,0,0]).map(Number),n=Number(r.votants)||0;
   if(!n)$('rSeen').innerHTML='<p class="small mute">En attente des votes de vos collègues… (mise à jour automatique)</p>';
   else{
     const p=pct(s),q=pct(v),top=topV(v);
@@ -313,10 +325,10 @@ function renderSeen(r){
       ?`<b>Vous êtes perçu(e) comme vous vous voyez.</b> Vos collègues voient surtout votre côté ${C[d].n}${top.length>1?' (à égalité avec '+top.filter(i=>i!==d).map(i=>C[i].n).join(', ')+')':''}.`
       :`<b>Vous vous voyez ${C[d].n}, vos collègues vous voient plutôt ${top.map(i=>C[i].n).join(' ou ')}.</b> Ce qu'ils perçoivent : ${top.map(i=>C[i].f.toLowerCase()).join(' / ')}<br><span class="mute">À en discuter : quels comportements leur donnent cette image ?</span>`;
     const hidden=[0,1,2,3].filter(i=>p[i]>=.3&&v[i]===0);
-    const gMe=godKey(s,ECART),gThem=godKey(v,0),G2=GODS[gThem];
+    const gMe=godKey(s,ECART),gThem=godSeen(v),G2=GODS[gThem];
     const godLine=gMe===gThem?`<div class="insight"><b>Vos collègues voient aussi en vous ${G2.n}.</b> Aucun doute possible : l'Olympe est unanime.</div>`
       :`<div class="insight"><b>Vous vous voyez ${GODS[gMe].n}… vos collègues voient en vous ${G2.n}, ${G2.t[0].toLowerCase()+G2.t.slice(1)} !</b><br>Ce qu'ils remarquent : ${G2.q[0].toLowerCase()}, ${G2.q[1].toLowerCase()}. Et peut-être aussi : ${G2.x[0].toLowerCase()} 😉</div>`;
-    $('rSeen').innerHTML=godLine+`<div class="cmp">${C.map((c,i)=>`<span style="grid-row:span 2;font-weight:600">${c.s} ${c.n}</span><span class="t"><i style="width:${Math.round(p[i]*100)}%;background:${col(i)}"></i></span><span class="t"><i style="width:${Math.round(q[i]*100)}%;background:${col(i)};opacity:.45"></i></span>`).join('')}<span></span><span class="lab">Barre pleine : moi · barre claire : les autres (${n} vote${n>1?'s':''})</span></div><div class="insight">${msg}</div>`+
+    $('rSeen').innerHTML=godLine+`<div class="cmp">${C.map((c,i)=>`<span style="grid-row:span 2;font-weight:600">${c.s} ${c.n}</span><span class="t"><i style="width:${Math.round(p[i]*100)}%;background:${col(i)}"></i></span><span class="t"><i style="width:${Math.round(q[i]*100)}%;background:${col(i)};opacity:.45"></i></span>`).join('')}<span></span><span class="lab">Barre pleine : moi · barre claire : les autres (${n} collègue${n>1?'s':''} · principale 2 pts, secondaire 1 pt)</span></div><div class="insight">${msg}</div>`+
       (hidden.length?`<div class="insight">Côté peu visible : votre part ${hidden.map(i=>C[i].n).join(' et ')} ressort dans votre questionnaire, mais personne ne l'a désignée. Elle se voit peut-être peu au travail.</div>`:'');
   }
   const pr=r.proche,op=r.oppose;
@@ -350,8 +362,8 @@ async function loadAdmin(){
   const {data,error}=await api('admin_lire',{},true);
   if(error){$('aStatus').textContent=error.status===401?'Clé refusée.':'Lecture impossible pour le moment.';return}
   all=(data.participants||[]).map(x=>({...x,s:x.s?x.s.map(Number):null}));rows=all.filter(x=>x.s);votes=data.votes||[];
-  all.forEach(r=>{r.v=[0,0,0,0];});const byId=Object.fromEntries(all.map(r=>[r.id,r]));
-  votes.forEach(x=>{const r=byId[x.target];if(r)r.v[x.color]++});
+  all.forEach(r=>{r.v=[0,0,0,0];r.nv=0;});const byId=Object.fromEntries(all.map(r=>[r.id,r]));
+  votes.forEach(x=>{const r=byId[x.target];if(!r)return;r.v[x.color]+=2;if(x.color2!==null&&x.color2!==undefined)r.v[x.color2]+=1;r.nv++});
   $('aStatus').textContent=`Jeu « ${JEU} » · ${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
   renderAdmin();
 }
@@ -364,9 +376,9 @@ function renderAdmin(){
   const sorted=all.slice().sort((x,y)=>x.nom.localeCompare(y.nom,'fr'));
   $('aRows').innerHTML=sorted.length?sorted.map(e=>{
     const act=`<button class="del" data-id="${esc(e.id)}" aria-label="Supprimer ${esc(nm(e))}">×</button>${e.claimed_at?`<button class="del free" data-id="${esc(e.id)}" style="font-size:13px">Libérer</button>`:''}`;
-    if(!e.s)return `<tr><td><b>${esc(nm(e))}</b></td><td colspan="5" class="small mute">${e.claimed_at?'Questionnaire en cours…':'Pas encore connecté(e)'}${total(e.v)?` · ${total(e.v)} vote(s) reçu(s)`:''}</td><td>${act}</td></tr>`;
+    if(!e.s)return `<tr><td><b>${esc(nm(e))}</b></td><td colspan="5" class="small mute">${e.claimed_at?'Questionnaire en cours…':'Pas encore connecté(e)'}${e.nv?` · ${e.nv} vote(s) reçu(s)`:''}</td><td>${act}</td></tr>`;
     const m=matchOf(e),n=total(e.v),gap=n&&!topV(e.v).includes(dom(e.s));
-    return `<tr><td><b>${esc(nm(e))}</b></td><td>${chip(dom(e.s))} ${chip(sec(e.s))}</td><td><b>${GODS[godKey(e.s,ECART)].n}</b>${n?`<br><span class="small mute">selon les collègues : ${GODS[godKey(e.v,0)].n}</span>`:''}</td><td>${n?topV(e.v).map(chip).join(' ')+` <span class="small mute">(${n})</span>`+(gap?' <b class="small err">≠ écart</b>':' <span class="small mute">= aligné</span>'):'<span class="small mute">—</span>'}</td><td>${m?esc(nm(m.b))+` <span class="small mute">${Math.round(m.bs*100)} %</span>`:''}</td><td>${m?esc(nm(m.w))+' '+chip(dom(m.w.s)):''}</td><td>${act}</td></tr>`}).join('')
+    return `<tr><td><b>${esc(nm(e))}</b></td><td>${chip(dom(e.s))} ${chip(sec(e.s))}</td><td><b>${GODS[godKey(e.s,ECART)].n}</b>${n?`<br><span class="small mute">selon les collègues : ${GODS[godSeen(e.v)].n}</span>`:''}</td><td>${n?topV(e.v).map(chip).join(' ')+` <span class="small mute">(${e.nv} vote${e.nv>1?'s':''})</span>`+(gap?' <b class="small err">≠ écart</b>':' <span class="small mute">= aligné</span>'):'<span class="small mute">—</span>'}</td><td>${m?esc(nm(m.b))+` <span class="small mute">${Math.round(m.bs*100)} %</span>`:''}</td><td>${m?esc(nm(m.w))+' '+chip(dom(m.w.s)):''}</td><td>${act}</td></tr>`}).join('')
     :'<tr><td colspan="7" class="mute">La liste est vide : ajoutez vos participants ci-dessus. </td></tr>';
   renderCompat();
 }
@@ -397,8 +409,8 @@ function renderCompat(){
 }
 $('cWho').onchange=renderCompat;
 $('copyAll').onclick=async()=>{
-  const L=[['Participant','Rouge','Jaune','Vert','Bleu','Dominante','Secondaire','Divinité','Votes Rouge','Votes Jaune','Votes Vert','Votes Bleu','Perçu par les autres','Divinité vue par les autres','Écart','Le plus compatible','Le plus différent'].join('\t')];
-  rows.forEach(e=>{const m=matchOf(e),n=total(e.v);L.push([nm(e),...e.s,C[dom(e.s)].n,C[sec(e.s)].n,GODS[godKey(e.s,ECART)].n,...e.v,n?topV(e.v).map(i=>C[i].n).join(' / '):'',n?GODS[godKey(e.v,0)].n:'',n?(topV(e.v).includes(dom(e.s))?'Non':'Oui'):'',m?nm(m.b):'',m?nm(m.w):''].join('\t'))});
+  const L=[['Participant','Rouge','Jaune','Vert','Bleu','Dominante','Secondaire','Divinité','Nb votants','Points Rouge','Points Jaune','Points Vert','Points Bleu','Perçu par les autres','Divinité vue par les autres','Écart','Le plus compatible','Le plus différent'].join('\t')];
+  rows.forEach(e=>{const m=matchOf(e),n=total(e.v);L.push([nm(e),...e.s,C[dom(e.s)].n,C[sec(e.s)].n,GODS[godKey(e.s,ECART)].n,e.nv,...e.v,n?topV(e.v).map(i=>C[i].n).join(' / '):'',n?GODS[godSeen(e.v)].n:'',n?(topV(e.v).includes(dom(e.s))?'Non':'Oui'):'',m?nm(m.b):'',m?nm(m.w):''].join('\t'))});
   try{await navigator.clipboard.writeText(L.join('\n'));$('copyMsg').textContent='Copié : collez-le dans Excel.'}catch(e){$('copyMsg').textContent='Copie refusée par le navigateur.'}};
 
 route();
