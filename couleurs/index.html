@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jeu des 4 couleurs</title>
+<meta name="theme-color" content="#16181d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--card:#f4f5f8;--ink:#16181d;--mute:#5b6170;--line:#e2e4ea;--R:#e2412f;--J:#f2c230;--V:#3ea85a;--B:#2f6fd0;--nav:#16181d}
+@media (prefers-color-scheme:dark){:root{--bg:#121419;--card:#1c1f27;--ink:#eef0f4;--mute:#a3a9b8;--line:#2c303b;--nav:#0b0c10}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(32px,7vw,48px);font-weight:800}h2{font-size:clamp(24px,5vw,32px);font-weight:800}h3{font-size:19px;font-weight:600}
+.wrap{max-width:720px;margin:0 auto;padding:20px max(4vw,16px) 60px}
+button,input,select{font:inherit;font-size:16px}
+.btn{min-height:48px;padding:10px 20px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--B);outline-offset:2px}
+.mute{color:var(--mute)}.small{font-size:14px}.hide{display:none!important}.err{color:var(--R)}
+nav{position:sticky;top:0;z-index:5;background:var(--nav);color:#fff;display:flex;gap:8px;align-items:center;padding:12px max(4vw,12px)}
+nav b{font-family:Outfit;font-size:18px;display:flex;gap:8px;align-items:center}
+nav i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px}
+.deck{position:relative;height:230px;margin:18px auto 26px;max-width:420px}
+.deck div{position:absolute;left:50%;bottom:0;width:120px;height:170px;border-radius:16px;box-shadow:0 10px 24px #0003;transform-origin:50% 110%;display:grid;place-items:center;font:800 40px Outfit}
+.deck div::after{content:"";position:absolute;inset:8px;border:2px solid #ffffff55;border-radius:10px}
+.field{display:grid;gap:6px;margin-bottom:14px}.field label{font-weight:600;font-size:15px}
+.field input,.field select{min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink)}
+.seg{display:flex;gap:8px}.seg button{flex:1;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.prog{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin:10px 0 6px}.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--R),var(--J),var(--V),var(--B));transition:width .3s}
+.qcard{background:var(--card);border-radius:20px;padding:22px 18px;margin-top:14px;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.opt{display:block;width:100%;text-align:left;min-height:56px;margin:10px 0 0;padding:12px 16px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;line-height:1.35}
+.opt[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink);font-weight:600}
+.hero{border-radius:22px;padding:26px 20px;color:#fff;position:relative;overflow:hidden}
+.hero.J{color:#1a1500}.hero .big{font:800 clamp(40px,11vw,64px)/1 Outfit;margin:6px 0}
+.hero::after{content:attr(data-sym);position:absolute;right:-10px;bottom:-40px;font-size:180px;opacity:.18;line-height:1}
+.bars{display:grid;gap:10px;margin:20px 0}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-weight:600}
+.t{height:22px;border-radius:6px;background:var(--line);overflow:hidden}.t i{display:block;height:100%;transition:width 1s ease}
+.bar span:last-child{text-align:right;white-space:nowrap}
+.fiche{display:grid;gap:2px;margin:18px 0;border-radius:16px;overflow:hidden}
+.fiche div{background:var(--card);padding:12px 16px}.fiche b{display:block;font-size:14px;color:var(--mute)}
+.box{border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:10px}
+.chip{display:inline-block;padding:2px 10px;border-radius:20px;font-size:14px;font-weight:600;color:#fff;white-space:nowrap}.chip.J{color:#1a1500}
+.mem{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.cols button{min-height:48px;border-radius:12px;border:3px solid transparent;color:#fff;font-weight:600;cursor:pointer;opacity:.35;font-size:15px}
+.cols button.J{color:#1a1500}.cols button[aria-pressed=true]{opacity:1;border-color:var(--ink)}
+.cmp{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:4px 10px;align-items:center;margin:14px 0}
+.cmp .t{height:12px;border-radius:4px}
+.lab{font-size:12px;color:var(--mute);grid-column:2}
+.insight{border-left:5px solid var(--ink);background:var(--card);border-radius:0 14px 14px 0;padding:12px 16px;margin:12px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.kpi{border-radius:14px;padding:12px;color:#fff}.kpi.J{color:#1a1500}.kpi b{font:800 30px Outfit;display:block}
+.panel{background:var(--card);border-radius:18px;padding:16px;margin:16px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute)}
+.del{border:0;background:none;color:var(--mute);cursor:pointer;min-height:36px;min-width:36px;font-size:18px}
+.pair{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#qr{background:#fff;padding:12px;border-radius:12px;display:inline-block;margin-top:10px}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+
+.god{border:2px solid var(--ink);border-radius:22px;padding:20px 18px;margin:18px 0;background:var(--card)}
+.god .gn{font:800 clamp(34px,9vw,52px)/1 Outfit;margin:4px 0 2px}
+.god .gt{font-weight:600;color:var(--mute);margin-bottom:10px}
+.qd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.qd>div{background:var(--bg);border-radius:14px;padding:12px 14px}
+.qd h4{margin:0 0 6px;font:800 17px Outfit}.qd ul{margin:0;padding-left:1.1em}.qd li{margin:4px 0}
+.qd .ok h4{color:var(--V)}.qd .ko h4{color:var(--R)}
+.pw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;font-size:15px}
+@media(max-width:600px){.qd,.pw{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav><b><span><i style="background:var(--R)"></i><i style="background:var(--J)"></i><i style="background:var(--V)"></i><i style="background:var(--B)"></i></span>4 couleurs</b></nav>
+
+<main class="wrap" id="vHome">
+  <div class="deck" id="deck" aria-hidden="true"></div>
+  <h1>Quelle est votre couleur&nbsp;?</h1>
+  <p class="mute">20 questions, environ 8 minutes. Répondez spontanément, en pensant à votre façon d'être <b>au travail</b>. Il n'y a ni bonne ni mauvaise réponse : chacun possède les quatre couleurs, dans des proportions différentes.</p>
+  <form id="idForm" novalidate>
+    <div class="field"><label for="fWho">Je choisis mon nom</label><select id="fWho"><option value="">Chargement de la liste…</option></select></div>
+    <p id="idErr" class="small err" role="alert"></p>
+    <button class="btn" style="width:100%" id="fGo">C'est moi, je commence</button>
+    <p class="small mute">Votre nom n'est pas dans la liste ? Prévenez l'animatrice.</p>
+  </form>
+</main>
+
+<main class="wrap hide" id="vQuiz">
+  <div class="small mute" id="qCount"></div>
+  <div class="prog"><i id="qBar"></i></div>
+  <div class="qcard" id="qCard"></div>
+  <div style="margin-top:16px"><button class="btn ghost" id="qBack">← Précédente</button></div>
+</main>
+
+<main class="wrap hide" id="vResult">
+  <div id="rTop"></div>
+  <p id="rSend" class="small" role="status"></p>
+  <h3 style="margin-top:24px">Votez pour votre groupe</h3>
+  <p class="small mute">Pour chaque collègue de votre groupe, choisissez la couleur que vous voyez chez lui ou chez elle au travail. Vos collègues ne verront pas qui a voté quoi.</p>
+  <div id="rVote"><p class="small mute">Chargement de votre groupe…</p></div>
+  <h3 style="margin-top:28px">Ce que les autres voient de moi</h3>
+  <div id="rSeen"><p class="small mute">En attente des votes de votre groupe…</p></div>
+  <h3 style="margin-top:28px">Mes duos</h3>
+  <div id="rDuo"><p class="small mute">Vos duos apparaîtront quand d'autres participants auront terminé.</p></div>
+  <button class="btn ghost" id="redo" style="margin-top:28px">Refaire le questionnaire</button>
+</main>
+
+<main class="wrap hide" id="vLogin">
+  <h2>Espace animation</h2>
+  <form id="loginForm" novalidate>
+    <div class="field"><label for="lKey">Clé propriétaire</label><input id="lKey" type="password" autocomplete="current-password"></div>
+    <p class="small mute">La même clé que pour l'aperçu propriétaire de Panthéon et la page des messages.</p>
+    <p id="lErr" class="small err" role="alert"></p>
+    <button class="btn">Ouvrir l'espace animation</button>
+  </form>
+</main>
+
+<main class="wrap hide" id="vAdmin">
+  <h2>Espace animation</h2>
+  <p class="mute small"><span id="aStatus">Chargement…</span> · <button class="btn ghost" id="logout" style="min-height:36px;padding:4px 12px">Se déconnecter</button></p>
+  <div class="panel">
+    <h3>Lien à donner aux participants</h3>
+    <p style="word-break:break-all"><b id="pLink"></b></p>
+    <button class="btn ghost" id="copyLink">Copier le lien</button> <button class="btn ghost" id="showQr">Afficher le QR code</button>
+    <div id="qrWrap" class="hide"><div id="qr"></div></div>
+  </div>
+  <div class="panel">
+    <h3>Liste des participants</h3>
+    <p class="small mute">Collez une ligne par personne, depuis Excel ou à la main : <b>Nom ; Prénom ; Groupe ; Manager (oui/non)</b>. Exemple : <i>Aiello ; Marie ; Groupe 1 ; non</i></p>
+    <textarea id="bulk" rows="6" style="width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,sans-serif"></textarea>
+    <p class="small" id="bulkMsg" role="status"></p>
+    <button class="btn" id="bulkGo">Ajouter à la liste</button>
+  </div>
+  <div class="kpis" id="aKpis"></div>
+  <p id="aGap"></p>
+  <div class="panel"><h3>Participants</h3><div style="overflow-x:auto"><table class="stack"><thead><tr><th>Participant</th><th>Groupe</th><th>Se voit</th><th>Divinité</th><th>Vu par les autres</th><th>Affinité naturelle</th><th>Duo complémentaire</th><th></th></tr></thead><tbody id="aRows"></tbody></table></div></div>
+  <div class="panel"><h3>Duos pour l'exercice</h3><p class="small mute">Chacun est associé au profil le plus différent du sien (un trio si le nombre est impair).</p><button class="btn ghost" id="mkPairs">Former les duos</button><div id="pairs"></div></div>
+  <button class="btn ghost" id="copyAll">Copier tous les résultats (pour Excel)</button> <span class="small mute" id="copyMsg"></span>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const C=[
+ {k:'R',n:'Rouge',s:'▲',t:'Le Décideur',m:'Action, résultats',f:"Décidé, direct, orienté résultats, prend des initiatives, à l'aise dans l'urgence.",b:"Objectifs clairs, autonomie, défis, efficacité.",x:"Peut devenir autoritaire, impatient, cassant ; écoute moins.",mg:"Directif et mobilisateur : fixe le cap, tranche vite, délègue sur les résultats. Vigilance : prendre le temps d'écouter et d'expliquer le « pourquoi ».",tr:"Fonce, aime les missions concrètes et les échéances serrées, préfère l'autonomie. Vigilance : la précipitation et le manque de concertation.",c:"Aller droit au but, être bref, parler objectifs et solutions, ne pas noyer dans les détails."},
+ {k:'J',n:'Jaune',s:'●',t:"L'Animateur",m:'Enthousiasme, relations',f:"Enthousiaste, communicatif, créatif, motivant ; crée la cohésion et la bonne ambiance.",b:"Reconnaissance, échanges, variété, liberté d'initiative.",x:"Se disperse, parle beaucoup, peut négliger les détails et les délais.",mg:"Participatif et inspirant : motive, fédère, valorise. Vigilance : le suivi, la rigueur et la tenue des engagements.",tr:"Apporte idées et énergie, aime le travail en équipe et la nouveauté. Vigilance : finir ce qui est commencé, organiser son temps.",c:"Être chaleureux, laisser place à l'échange et aux idées, valoriser ; éviter un ton trop froid ou trop technique."},
+ {k:'V',n:'Vert',s:'■',t:'Le Soutien',m:'Harmonie, fiabilité',f:"À l'écoute, patient, loyal, fiable, esprit d'équipe ; apaise les tensions.",b:"Stabilité, sécurité, climat bienveillant, temps pour s'adapter.",x:"Se replie, encaisse sans rien dire, a du mal à dire non, résiste passivement au changement.",mg:"Bienveillant et protecteur : écoute, accompagne, cherche le consensus. Vigilance : oser trancher et recadrer.",tr:"Constant, fiable, toujours prêt à aider les autres. Vigilance : savoir exprimer son désaccord et ses besoins.",c:"Prendre le temps, être calme et sincère, expliquer l'impact sur les personnes ; éviter la pression et le ton brusque."},
+ {k:'B',n:'Bleu',s:'◆',t:"L'Analyste",m:'Rigueur, précision',f:"Rigoureux, méthodique, précis, analytique ; garant de la qualité.",b:"Informations complètes, cadre clair, temps pour réfléchir, logique.",x:"Se réfugie dans les détails, devient critique ou distant, tarde à décider.",mg:"Organisé et exigeant : structure, contrôle, s'appuie sur les faits et les procédures. Vigilance : la reconnaissance et la souplesse.",tr:"Soigné, organisé, vérifie tout, respecte les règles. Vigilance : le perfectionnisme et la peur de l'erreur.",c:"Être précis et factuel, donner chiffres et délais, prévenir à l'avance ; éviter l'improvisation et l'approximation."}];
+const TIP={RR:"Deux fonceurs : très efficaces, mais gare aux luttes de pouvoir. Répartissez clairement les rôles.",JJ:"Duo plein d'énergie et d'idées ! Désignez qui tient le planning et fixez des échéances.",VV:"Duo harmonieux et fiable. Osez vous dire vos désaccords et prendre les décisions difficiles.",BB:"Duo rigoureux et précis. Fixez une date limite de décision pour ne pas rester bloqués dans l'analyse.",RJ:"Duo dynamique : action + enthousiasme. Prenez le temps de vérifier les détails et d'écouter les autres.",RV:"Couleurs opposées : le Rouge donne le cap, le Vert l'écoute et la cohésion. Le Rouge ralentit et explique ; le Vert ose dire ce qu'il pense.",RB:"Duo orienté résultats : le Rouge décide, le Bleu sécurise. Le Rouge laisse du temps ; le Bleu accepte de livrer sans viser la perfection.",JV:"Duo très humain, idéal pour la cohésion. Pensez aux objectifs, aux chiffres et aux délais.",JB:"Couleurs opposées : le Jaune apporte idées et énergie, le Bleu la structure. Le Jaune prépare et précise ; le Bleu laisse place à la spontanéité.",VB:"Duo calme, posé et fiable. Attention à la lenteur : fixez des échéances et osez prendre l'initiative."};
+// options: [indice couleur 0=R 1=J 2=V 3=B, texte]
+const Q=[
+["Face à un nouveau projet, je commence par…",[[0,"fixer l'objectif et lancer l'action rapidement"],[1,"en parler autour de moi et partager des idées"],[2,"m'assurer que tout le monde est à l'aise et embarqué"],[3,"rassembler les informations et établir un plan précis"]]],
+["En réunion, on me reconnaît surtout parce que…",[[3,"je pose des questions précises et je vérifie les chiffres"],[0,"je recentre les échanges vers la décision"],[2,"j'écoute et je laisse chacun s'exprimer"],[1,"j'apporte de l'énergie et de l'humour"]]],
+["Ce qui m'agace le plus chez un collègue, c'est…",[[1,"qu'il soit rigide et fermé aux idées nouvelles"],[3,"qu'il travaille dans l'à-peu-près"],[0,"qu'il soit lent ou hésitant"],[2,"qu'il soit brusque ou blessant"]]],
+["Quand je dois prendre une décision importante…",[[2,"je consulte les personnes concernées et je cherche le consensus"],[0,"je tranche vite, quitte à ajuster ensuite"],[3,"j'analyse les options et les risques avant de choisir"],[1,"je fais confiance à mon intuition"]]],
+["Sous pression, j'ai tendance à…",[[0,"devenir directif(ve), voire autoritaire"],[2,"me replier et encaisser sans rien dire"],[3,"me réfugier dans les détails et les procédures"],[1,"parler beaucoup et me disperser"]]],
+["Le compliment qui me fait le plus plaisir :",[[3,"« Ton travail est irréprochable. »"],[1,"« Tu mets une super ambiance ! »"],[0,"« Grâce à toi, on a atteint l'objectif. »"],[2,"« On peut toujours compter sur toi. »"]]],
+["Mon bureau / poste de travail ressemble plutôt à…",[[1,"un espace vivant, avec photos et objets personnels"],[3,"un espace rangé, classé, chaque chose à sa place"],[2,"un espace confortable et accueillant"],[0,"un espace fonctionnel, juste l'essentiel"]]],
+["Quand on me confie une mission, j'ai besoin…",[[0,"d'autonomie et d'un objectif clair"],[3,"de consignes détaillées et de délais réalistes"],[1,"de liberté pour innover et de reconnaissance"],[2,"de stabilité et d'une équipe soudée"]]],
+["Face à un changement d'organisation imposé…",[[2,"j'ai besoin de temps et je pense d'abord à l'impact sur les gens"],[1,"je vois surtout les opportunités et la nouveauté"],[0,"je m'adapte vite et je cherche à prendre la main"],[3,"je veux comprendre la logique et les détails avant d'adhérer"]]],
+["Dans un conflit entre deux collègues…",[[1,"je détends l'atmosphère, j'essaie de faire rire"],[2,"je joue le médiateur et j'écoute chacun"],[3,"je cherche les faits objectifs"],[0,"j'interviens directement pour régler le problème"]]],
+["Ma façon de communiquer est plutôt…",[[0,"directe, courte, droit au but"],[1,"expressive, chaleureuse, avec des anecdotes"],[3,"précise, structurée, factuelle"],[2,"calme, posée, bienveillante"]]],
+["Ce que je redoute le plus au travail…",[[3,"commettre une erreur"],[0,"perdre le contrôle de la situation"],[2,"les conflits et les tensions"],[1,"être ignoré(e) ou mis(e) à l'écart"]]],
+["En formation, j'apprécie surtout…",[[2,"une ambiance bienveillante où l'on ose poser des questions"],[3,"un support complet et des exemples concrets"],[1,"des jeux, des échanges, de l'interactivité"],[0,"aller à l'essentiel et passer vite à la pratique"]]],
+["Pour moi, un bon chef / un bon collègue est quelqu'un qui…",[[1,"motive et donne envie"],[0,"obtient des résultats"],[3,"est compétent et rigoureux"],[2,"est loyal et à l'écoute"]]],
+["Quand je rédige un compte rendu ou un message…",[[3,"je relis plusieurs fois, je vérifie chiffres et orthographe"],[2,"je soigne la formulation pour ne froisser personne"],[0,"je fais court : trois lignes suffisent"],[1,"j'écris comme je parle, avec spontanéité"]]],
+["Un vendredi après-midi idéal au travail…",[[0,"boucler un dossier difficile"],[1,"un pot d'équipe ou un moment convivial"],[2,"aider un collègue à finir son travail"],[3,"ranger, classer et préparer la semaine suivante"]]],
+["Face à une règle que je trouve inutile…",[[1,"je la contourne avec le sourire"],[3,"je la respecte : une règle est une règle"],[0,"je la remets en question ouvertement"],[2,"je l'applique pour ne pas faire de vagues"]]],
+["Mon rythme de travail est plutôt…",[[2,"régulier et constant"],[0,"rapide, je fonce"],[3,"méthodique, étape par étape"],[1,"par vagues d'enthousiasme"]]],
+["Quand un collègue prend du retard sur un délai…",[[3,"je veux comprendre précisément ce qui a bloqué"],[1,"je l'encourage et je dédramatise"],[2,"je lui propose mon aide"],[0,"je lui rappelle fermement l'échéance"]]],
+["Si j'étais un animal, je serais…",[[0,"un aigle : vision et décision"],[1,"un dauphin : joueur et sociable"],[2,"un éléphant : fidèle et protecteur"],[3,"une chouette : observatrice et réfléchie"]]]];
+const GODS={
+R:{n:"Zeus",t:"Le chef de l'Olympe",d:"Quand il y a une décision à prendre, tous les regards se tournent vers lui. Zeus fixe le cap, assume, et n'a pas peur de la tempête.",q:["Décide vite et assume ses choix","Garde le cap dans la tempête","Donne des ordres clairs et mobilise","Prend des initiatives sans attendre"],x:["Foudroie parfois avant d'écouter","Supporte mal la contradiction","Impatient avec ceux qui hésitent","Peut écraser les plus discrets sans s'en rendre compte"],p:"Trancher en 3 secondes.",a:"Croire que tout l'Olympe pense comme lui."},
+J:{n:"Dionysos",t:"L'âme de la fête",d:"Là où passe Dionysos, l'ambiance change. Il fédère, il fait rire, il a toujours une idée nouvelle… et rarement un agenda à jour.",q:["Crée une ambiance d'équipe chaleureuse","Déborde d'idées et d'enthousiasme","Motive les autres par son énergie","S'adapte à toutes les situations"],x:["Le planning, c'est pour les autres","Commence dix projets, en termine trois","Parle (beaucoup) avant de réfléchir","Fuit les tâches répétitives et les détails"],p:"Transformer une réunion en moment mémorable.",a:"Oublier l'échéance… de la semaine dernière."},
+V:{n:"Hestia",t:"La gardienne du foyer",d:"Seule divinité à avoir cédé sa place sur l'Olympe pour éviter une dispute. Hestia veille sur l'équipe, discrètement : avec elle, le feu ne s'éteint jamais.",q:["Écoute vraiment","Fiable et constante, toujours là","Apaise les tensions","Loyale envers son équipe"],x:["Dit oui à tout le monde, même quand c'est non","Garde ses désaccords pour elle","Résiste en silence aux changements","S'épuise à porter les autres"],p:"Rendre n'importe quel bureau accueillant.",a:"Ne jamais demander d'aide."},
+B:{n:"Héphaïstos",t:"Le forgeron perfectionniste",d:"Dans sa forge, rien n'est laissé au hasard. Héphaïstos fabrique les armes des dieux : précises, solides, irréprochables. Livrées en retard, parfois.",q:["Rigoureux et précis","Garant de la qualité du travail","Anticipe les risques","Organisé et méthodique"],x:["« Encore cinq minutes de vérification »","Peut paraître froid ou distant","Critique facilement le travail des autres","Déstabilisé par l'imprévu"],p:"Repérer l'erreur à la page 47.",a:"Le mieux, ennemi du bien."},
+RJ:{n:"Apollon",t:"Le charismatique",d:"Dieu du soleil : quand Apollon entre dans la pièce, on le remarque. Il entraîne, il inspire, il aime gagner… et être applaudi.",q:["Leader naturel qui donne envie de suivre","Convaincant, à l'aise à l'oral","Dynamique et ambitieux","Fait avancer les projets avec énergie"],x:["Aime un peu trop la lumière","Décide seul et vite… parfois trop vite","Néglige les détails et le suivi","Supporte mal de ne pas être au centre"],p:"Faire adhérer une salle entière.",a:"Son reflet dans le miroir."},
+RB:{n:"Athéna",t:"La stratège",d:"Née tout armée de la tête de Zeus, Athéna ne livre jamais bataille sans plan : elle analyse, puis elle frappe juste.",q:["Décide sur la base de faits","Vision stratégique et organisation","Exigeante, d'abord avec elle-même","Efficace dans les situations complexes"],x:["Peut paraître froide et inaccessible","Oublie parfois l'aspect humain","Son exigence met la pression aux autres","Difficile à faire changer d'avis"],p:"Avoir toujours un plan B (et un plan C).",a:"Oublier que les troupes ont aussi des émotions."},
+RV:{n:"Artémis",t:"La protectrice",d:"Indépendante et déterminée, Artémis chasse seule mais défend les siens bec et ongles. Gare à qui touche à sa troupe.",q:["Protège et défend son équipe","Déterminée et courageuse","Juste, tient parole","Ferme et bienveillante à la fois"],x:["Très (trop ?) protectrice de son clan","Se braque quand on critique les siens","Rancunière quand on la déçoit","Délègue mal ce qui lui tient à cœur"],p:"Faire bloc pour les siens.",a:"Prendre pour elle toute critique sur son équipe."},
+JV:{n:"Déméter",t:"La nourricière",d:"Déesse des moissons, Déméter veille à ce que personne ne manque de rien. Chaleureuse, généreuse… et redoutable quand on touche à ceux qu'elle aime.",q:["Chaleureuse et attentionnée","Crée du lien et de la convivialité","Généreuse de son temps","Repère tout de suite quand quelqu'un ne va pas"],x:["Prend tout à cœur, parfois trop","Évite les conversations qui fâchent","Fait passer l'ambiance avant les objectifs","Rancune spectaculaire quand on la blesse (demandez à Hadès)"],p:"Savoir qui a besoin d'un café avant qu'il le demande.",a:"S'oublier elle-même."},
+JB:{n:"Hermès",t:"L'ingénieux",d:"Messager des dieux, inventeur de la lyre dès son premier jour. Hermès a mille idées et trouve toujours le chemin pour les réaliser.",q:["Inventif et débrouillard","Fait le lien entre tout le monde","Voit des solutions là où d'autres voient des problèmes","Allie créativité et méthode"],x:["Un peu trop malin : contourne les règles","Se disperse entre ses idées","Change d'avis rapidement","Embrouille parfois les autres à force d'astuces"],p:"Trouver un raccourci partout.",a:"Le raccourci qui finit en détour."},
+VB:{n:"Hadès",t:"Le discret",d:"Calme, juste, organisé : Hadès gère le royaume le plus peuplé sans jamais faire de vagues. Bien plus fiable que sa réputation !",q:["Calme en toutes circonstances","Juste et respectueux des règles","Organisé, fiable, ne lâche rien","Écoute avant de parler"],x:["Si discret qu'on oublie son talent","Difficile à cerner, peu expansif","Lent à s'adapter aux changements","Garde tout pour lui, y compris ses bonnes idées"],p:"Tenir la boutique pendant que les autres font du bruit.",a:"Sa réputation, injustement sombre."}};
+// Deux couleurs « au coude à coude » (écart <= ECART points sur 20) = divinité double
+const ECART=2;
+const godKey=(s,gap)=>{const o=[0,1,2,3].sort((a,b)=>s[b]-s[a]||a-b);if(s[o[1]]>0&&s[o[0]]-s[o[1]]<=gap){const k=[o[0],o[1]].sort();return C[k[0]].k+C[k[1]].k}return C[o[0]].k};
+
+const JEU=((new URLSearchParams(location.search).get('jeu')||'equipe').replace(/[^\w-]/g,'').slice(0,40))||'equipe';
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col=i=>`var(--${C[i].k})`;
+const fg=i=>C[i].k==='J'?'#1a1500':'#fff';
+const chip=i=>`<span class="chip ${C[i].k}" style="background:${col(i)}">${C[i].s} ${C[i].n}</span>`;
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const total=s=>s.reduce((a,b)=>a+(+b||0),0);
+const pct=s=>{const t=total(s)||1;return s.map(x=>x/t)};
+const order=s=>[0,1,2,3].sort((a,b)=>s[b]-s[a]||a-b);
+const dom=s=>order(s)[0],sec=s=>order(s)[1];
+const topV=v=>{const mx=Math.max(...v);return [0,1,2,3].filter(i=>v[i]===mx)};
+const sim=(a,b)=>{const p=pct(a),q=pct(b);return 1-p.reduce((acc,x,i)=>acc+Math.abs(x-q[i]),0)/2};
+const tip=(a,b)=>{const k=[a,b].sort().map(i=>C[i].k).join('');return TIP[k]||TIP[k.split('').reverse().join('')]};
+const nm=e=>{const p=String(e.prenom||'').trim(),n=String(e.nom||'').trim();return p?p[0].toUpperCase()+'. '+n:n};
+
+let adminKey=null;try{const pk=new URLSearchParams(location.search).get('preview');if(pk)localStorage.setItem('pantheon-owner-preview-key',pk);adminKey=localStorage.getItem('pantheon-owner-preview-key')}catch(e){}
+async function api(action,body={},admin=false){
+  try{const h={'Content-Type':'application/json'};if(admin)h['x-owner-preview-key']=adminKey||'';
+    const r=await fetch('/api/couleurs',{method:'POST',headers:h,body:JSON.stringify({...body,action,jeu:JEU})});
+    const j=await r.json().catch(()=>({}));return r.ok?{data:j,error:null}:{data:null,error:{status:r.status,message:j.error||'Erreur'}};
+  }catch(e){return{data:null,error:{status:0,message:'Réseau indisponible'}}}}
+const sb=true;
+const views=['vHome','vQuiz','vResult','vLogin','vAdmin'];
+const show=v=>{views.forEach(x=>$(x).classList.toggle('hide',x!==v));scrollTo(0,0)};
+
+/* ================= PARTICIPANT ================= */
+const KEY='c4-'+JEU;
+const st=Object.assign({nom:'',prenom:'',groupe:'',man:false,ans:Array(20).fill(null),i:0,done:false,id:null,token:null,synced:null},LS.get(KEY)||{});
+const shuffle=LS.get('c4-shuf')||Q.map(()=>{const a=[0,1,2,3];for(let i=3;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a});
+LS.set('c4-shuf',shuffle);
+const save=()=>LS.set(KEY,st);
+const scores=()=>{const s=[0,0,0,0];st.ans.forEach((a,qi)=>{if(a!=null)s[Q[qi][1][a][0]]++});return s};
+
+$('deck').innerHTML=C.map((c,i)=>`<div style="background:${col(i)};color:${fg(i)};transform:translateX(-50%) rotate(${(i-1.5)*14}deg)">${c.s}</div>`).join('');
+let roster=[];
+async function loadRoster(){
+  if(!sb){$('fWho').innerHTML='<option value="">Liste indisponible</option>';return}
+  const {data:dd,error}=await api('liste');const data=dd&&dd.participants;
+  if(error){$('fWho').innerHTML='<option value="">Liste indisponible (connexion ?)</option>';return}
+  roster=data||[];const groups=[...new Set(roster.map(r=>r.groupe||'Sans groupe'))];
+  $('fWho').innerHTML='<option value="">— Touchez pour choisir —</option>'+groups.map(g=>`<optgroup label="${esc(g)}">${roster.filter(r=>(r.groupe||'Sans groupe')===g).map(r=>`<option value="${esc(r.id)}" ${r.pris?'disabled':''}>${esc(r.nom)} ${esc(r.prenom)}${r.pris?' (déjà pris)':''}</option>`).join('')}</optgroup>`).join('');
+}
+$('idForm').onsubmit=async e=>{e.preventDefault();const id=$('fWho').value;const r=roster.find(x=>x.id===id);
+  if(!r){$('idErr').textContent='Choisissez votre nom dans la liste.';return}
+  $('fGo').disabled=true;$('idErr').textContent='';
+  const {data,error}=await api('prendre',{id});$('fGo').disabled=false;
+  const row=data;
+  if(error||!row){$('idErr').textContent=error&&error.status===409?'Ce nom a déjà été choisi sur un autre téléphone. Prévenez l\'animatrice.':'Connexion impossible, réessayez.';loadRoster();return}
+  Object.assign(st,{id,token:row.token,man:!!row.manager,groupe:row.groupe||'',nom:r.nom,prenom:r.prenom,synced:null});save();show('vQuiz');renderQ()};
+
+function renderQ(){
+  const i=st.i,q=Q[i];$('qCount').textContent=`Question ${i+1} sur ${Q.length}`;$('qBar').style.width=(i/Q.length*100)+'%';
+  $('qCard').innerHTML=`<h3>${esc(q[0])}</h3>`+shuffle[i].map(o=>`<button class="opt" data-o="${o}" aria-pressed="${st.ans[i]===o}">${esc(q[1][o][1])}</button>`).join('');
+  $('qCard').style.animation='none';void $('qCard').offsetWidth;$('qCard').style.animation='';
+  $('qBack').style.visibility=i?'visible':'hidden';
+}
+$('qCard').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;st.ans[st.i]=+b.dataset.o;
+  if(st.i<Q.length-1){st.i++;save();renderQ()}else{st.done=true;save();openResult()}};
+$('qBack').onclick=()=>{if(st.i>0){st.i--;save();renderQ()}};
+$('redo').onclick=()=>{st.ans=Array(20).fill(null);st.i=0;st.done=false;save();show('vQuiz');renderQ()};
+
+function openResult(){show('vResult');renderTop();sync();startPoll()}
+function godCard(k,label){const g=GODS[k],cs=k.split('').map(x=>C.findIndex(c=>c.k===x));
+  return `<div class="god"><div class="small mute">${label}${cs.length>1?' · vos couleurs '+C[cs[0]].n+' et '+C[cs[1]].n+' sont au coude à coude':''}</div><div class="gn">${g.n}</div><div class="gt">${g.t} ${cs.map(chip).join(' ')}</div><div>${g.d}</div>
+  <div class="qd"><div class="ok"><h4>Qualités</h4><ul>${g.q.map(x=>`<li>${x}</li>`).join('')}</ul></div><div class="ko"><h4>Défauts</h4><ul>${g.x.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
+  <div class="pw"><div><b>Super-pouvoir</b><br>${g.p}</div><div><b>Talon d'Achille</b><br>${g.a}</div></div></div>`}
+function renderTop(){
+  const s=scores(),d=dom(s),sc=sec(s),c=C[d],p=pct(s);
+  const style=st.man?['Mon style de management',c.mg]:['Mon style de travail',c.tr];
+  $('rTop').innerHTML=`
+  <div class="hero ${c.k}" style="background:${col(d)}" data-sym="${c.s}"><div>${esc(st.prenom)}, votre couleur dominante est</div><div class="big">${c.n}</div><div><b>${c.t}</b> · ${c.m}</div></div>
+  <div class="bars">${order(s).map(i=>`<div class="bar"><span>${C[i].s} ${C[i].n}</span><span class="t"><i data-w="${Math.round(p[i]*100)}" style="width:0;background:${col(i)}"></i></span><span>${s[i]}/20</span></div>`).join('')}</div>
+  ${godCard(godKey(s,ECART),'Votre divinité')}
+  <p>Couleur secondaire : ${chip(sc)} <span class="mute">— ${C[sc].t}, ${C[sc].m.toLowerCase()}.</span></p>
+  <div class="fiche"><div><b>Mes forces</b>${c.f}</div><div><b>Mes besoins</b>${c.b}</div><div><b>Sous stress</b>${c.x}</div><div><b>${style[0]}</b>${style[1]}</div><div><b>Pour bien communiquer avec moi</b>${c.c}</div></div>`;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('#rTop .bar i').forEach(x=>x.style.width=x.dataset.w+'%')));
+}
+async function sync(){
+  const s=scores(),sig=s.join(',');
+  if(!sb||!st.id)return;
+  if(st.synced===sig){$('rSend').innerHTML='✓ Résultat envoyé à l\'animatrice.';return}
+  $('rSend').textContent='Envoi de votre résultat…';
+  const {error}=await api('enregistrer',{id:st.id,token:st.token,s});
+  if(error){$('rSend').innerHTML='<span class="err">Envoi impossible (connexion ?).</span> <button class="btn ghost" id="retry" style="min-height:40px">Réessayer</button>';$('retry').onclick=sync;return}
+  st.synced=sig;save();$('rSend').innerHTML='✓ Résultat envoyé à l\'animatrice.';poll();
+}
+let pollT=null,memSig='';
+function startPoll(){if(pollT)return;poll();pollT=setInterval(()=>{if(!document.hidden&&!$('vResult').classList.contains('hide'))poll()},6000)}
+async function poll(){
+  if(!sb||!st.id)return;
+  const [m,r]=await Promise.all([api('membres',{id:st.id,token:st.token}),api('resultat',{id:st.id,token:st.token})]);
+  if(!m.error)renderMembers(m.data.membres||[]);
+  if(!r.error&&r.data)renderSeen(r.data);
+}
+function renderMembers(list){
+  const sig=JSON.stringify(list.map(x=>[x.id,x.mon_vote]));if(sig===memSig)return;memSig=sig;
+  if(!list.length){$('rVote').innerHTML=`<p class="small mute">Personne d'autre du ${esc(st.groupe)} n'a encore terminé. La liste se met à jour toute seule.</p>`;return}
+  const done=list.filter(x=>x.mon_vote!=null).length;
+  $('rVote').innerHTML=`<p class="small"><b>${done}/${list.length}</b> vote${done>1?'s':''} donné${done>1?'s':''}</p>`+list.map(x=>`<div class="mem"><b>${esc(x.nom)}</b><div class="cols" role="group" aria-label="Couleur pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-c="${i}" aria-pressed="${x.mon_vote===i}" style="background:${col(i)}">${c.s} ${c.n}</button>`).join('')}</div></div>`).join('');
+}
+$('rVote').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b||!sb)return;
+  const t=b.dataset.t,c=+b.dataset.c,grp=b.parentElement,prev=[...grp.children].map(x=>x.getAttribute('aria-pressed'));
+  [...grp.children].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  const {error}=await api('voter',{id:st.id,token:st.token,target:t,color:c});
+  if(error){[...grp.children].forEach((x,i)=>x.setAttribute('aria-pressed',prev[i]));grp.insertAdjacentHTML('afterend','<p class="small err">Vote non enregistré, réessayez.</p>');return}
+  memSig='';poll()};
+function renderSeen(r){
+  const s=scores(),d=dom(s),v=(r.recus||[0,0,0,0]).map(Number),n=total(v);
+  if(!n)$('rSeen').innerHTML='<p class="small mute">En attente des votes de votre groupe… (mise à jour automatique)</p>';
+  else{
+    const p=pct(s),q=pct(v),top=topV(v);
+    const msg=top.includes(d)
+      ?`<b>Vous êtes perçu(e) comme vous vous voyez.</b> Vos collègues voient surtout votre côté ${C[d].n}${top.length>1?' (à égalité avec '+top.filter(i=>i!==d).map(i=>C[i].n).join(', ')+')':''}.`
+      :`<b>Vous vous voyez ${C[d].n}, vos collègues vous voient plutôt ${top.map(i=>C[i].n).join(' ou ')}.</b> Ce qu'ils perçoivent : ${top.map(i=>C[i].f.toLowerCase()).join(' / ')}<br><span class="mute">À en discuter : quels comportements leur donnent cette image ?</span>`;
+    const hidden=[0,1,2,3].filter(i=>p[i]>=.3&&v[i]===0);
+    const gMe=godKey(s,ECART),gThem=godKey(v,0),G2=GODS[gThem];
+    const godLine=gMe===gThem?`<div class="insight"><b>Votre groupe voit aussi en vous ${G2.n}.</b> Aucun doute possible : l'Olympe est unanime.</div>`
+      :`<div class="insight"><b>Vous vous voyez ${GODS[gMe].n}… votre groupe voit en vous ${G2.n}, ${G2.t[0].toLowerCase()+G2.t.slice(1)} !</b><br>Ce qu'ils remarquent : ${G2.q[0].toLowerCase()}, ${G2.q[1].toLowerCase()}. Et peut-être aussi : ${G2.x[0].toLowerCase()} 😉</div>`;
+    $('rSeen').innerHTML=godLine+`<div class="cmp">${C.map((c,i)=>`<span style="grid-row:span 2;font-weight:600">${c.s} ${c.n}</span><span class="t"><i style="width:${Math.round(p[i]*100)}%;background:${col(i)}"></i></span><span class="t"><i style="width:${Math.round(q[i]*100)}%;background:${col(i)};opacity:.45"></i></span>`).join('')}<span></span><span class="lab">Barre pleine : moi · barre claire : les autres (${n} vote${n>1?'s':''})</span></div><div class="insight">${msg}</div>`+
+      (hidden.length?`<div class="insight">Côté peu visible : votre part ${hidden.map(i=>C[i].n).join(' et ')} ressort dans votre questionnaire, mais personne ne l'a désignée. Elle se voit peut-être peu au travail.</div>`:'');
+  }
+  const pr=r.proche,op=r.oppose;
+  if(pr&&op){
+    const ps=pr.s.map(Number),os=op.s.map(Number);
+    $('rDuo').innerHTML=`<div class="box"><b>Affinité naturelle</b><br>${esc(pr.nom)} ${chip(dom(ps))} ${chip(sec(ps))}<div class="small mute">${Math.round(Number(pr.sim)*100)} % de profil commun : vous vous comprenez sans effort.</div></div>
+    <div class="box"><b>Duo complémentaire</b><br>${esc(op.nom)} ${chip(dom(os))} ${chip(sec(os))}<div class="small" style="margin-top:6px">${esc(tip(d,dom(os)))}</div></div>`;
+  }
+}
+
+/* ================= ANIMATION ================= */
+let all=[],rows=[],votes=[],pairs=null,adminT=null;
+const partLink=()=>location.origin+'/couleurs/'+(JEU==='equipe'?'':'?jeu='+encodeURIComponent(JEU));
+async function route(){
+  if(location.hash!=='#animation'){
+    if(adminT){clearInterval(adminT);adminT=null}
+    if(st.id&&st.done){openResult()}else if(st.id){show('vQuiz');renderQ()}else{show('vHome');loadRoster()}return}
+  if(!adminKey){show('vLogin');return}
+  const chk=await api('admin_check',{},true);
+  if(chk.error){show('vLogin');$('lErr').textContent=chk.error.status===401?'Clé refusée.':'Connexion impossible pour le moment.';return}
+  show('vAdmin');$('pLink').textContent=partLink();loadAdmin();
+  if(!adminT)adminT=setInterval(()=>{if(!document.hidden)loadAdmin()},5000);
+}
+window.addEventListener('hashchange',route);
+$('loginForm').onsubmit=async e=>{e.preventDefault();$('lErr').textContent='';adminKey=$('lKey').value.trim();
+  try{localStorage.setItem('pantheon-owner-preview-key',adminKey)}catch(err){}route()};
+$('logout').onclick=()=>{adminKey=null;try{localStorage.removeItem('pantheon-owner-preview-key')}catch(e){}route()};
+$('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(partLink());$('copyLink').textContent='Lien copié ✓'}catch(e){}};
+$('showQr').onclick=()=>{const w=$('qrWrap');w.classList.toggle('hide');if(!$('qr').childElementCount&&window.QRCode)new QRCode($('qr'),{text:partLink(),width:220,height:220})};
+async function loadAdmin(){
+  const {data,error}=await api('admin_lire',{},true);
+  if(error){$('aStatus').textContent=error.status===401?'Clé refusée.':'Lecture impossible pour le moment.';return}
+  all=(data.participants||[]).map(x=>({...x,s:x.s?x.s.map(Number):null}));rows=all.filter(x=>x.s);votes=data.votes||[];
+  all.forEach(r=>{r.v=[0,0,0,0];});const byId=Object.fromEntries(all.map(r=>[r.id,r]));
+  votes.forEach(x=>{const r=byId[x.target];if(r)r.v[x.color]++});
+  $('aStatus').textContent=`Jeu « ${JEU} » · ${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+  renderAdmin();
+}
+function matchOf(e){const o=rows.filter(x=>x.id!==e.id);if(!o.length)return null;let b=o[0],w=o[0];for(const x of o){if(sim(e.s,x.s)>sim(e.s,b.s))b=x;if(sim(e.s,x.s)<sim(e.s,w.s))w=x}return{b,w,bs:sim(e.s,b.s)}}
+function renderAdmin(){
+  const cnt=[0,0,0,0];rows.forEach(e=>cnt[dom(e.s)]++);
+  $('aKpis').innerHTML=C.map((c,i)=>`<div class="kpi ${c.k}" style="background:${col(i)}"><b>${cnt[i]}</b>${c.s} ${c.n} dominant${rows.length?` · ${Math.round(cnt[i]/rows.length*100)} %`:''}</div>`).join('');
+  const seen=rows.filter(e=>total(e.v)>0),gaps=seen.filter(e=>!topV(e.v).includes(dom(e.s)));
+  $('aGap').innerHTML=seen.length?`<b>${gaps.length} personne${gaps.length>1?'s':''} sur ${seen.length}</b> ${gaps.length>1?'sont perçues':'est perçue'} par les autres différemment de l'image qu'${gaps.length>1?'elles ont':'elle a'} d'${gaps.length>1?'elles':'elle'}-même${gaps.length>1?'s':''}.`:'';
+  const sorted=all.slice().sort((x,y)=>(x.groupe||'').localeCompare(y.groupe||'','fr',{numeric:true})||x.nom.localeCompare(y.nom,'fr'));
+  $('aRows').innerHTML=sorted.length?sorted.map(e=>{
+    const act=`<button class="del" data-id="${esc(e.id)}" aria-label="Supprimer ${esc(nm(e))}">×</button>${e.claimed_at?`<button class="del free" data-id="${esc(e.id)}" style="font-size:13px">Libérer</button>`:''}`;
+    if(!e.s)return `<tr><td><b>${esc(nm(e))}</b>${e.manager?' <span class="small mute">· manager</span>':''}</td><td>${esc(e.groupe)}</td><td colspan="5" class="small mute">${e.claimed_at?'Questionnaire en cours…':'Pas encore connecté(e)'}${total(e.v)?` · ${total(e.v)} vote(s) reçu(s)`:''}</td><td>${act}</td></tr>`;
+    const m=matchOf(e),n=total(e.v),gap=n&&!topV(e.v).includes(dom(e.s));
+    return `<tr><td><b>${esc(nm(e))}</b>${e.manager?' <span class="small mute">· manager</span>':''}</td><td>${esc(e.groupe)}</td><td>${chip(dom(e.s))} ${chip(sec(e.s))}</td><td><b>${GODS[godKey(e.s,ECART)].n}</b>${n?`<br><span class="small mute">selon le groupe : ${GODS[godKey(e.v,0)].n}</span>`:''}</td><td>${n?topV(e.v).map(chip).join(' ')+` <span class="small mute">(${n})</span>`+(gap?' <b class="small err">≠ écart</b>':' <span class="small mute">= aligné</span>'):'<span class="small mute">—</span>'}</td><td>${m?esc(nm(m.b))+` <span class="small mute">${Math.round(m.bs*100)} %</span>`:''}</td><td>${m?esc(nm(m.w))+' '+chip(dom(m.w.s)):''}</td><td>${act}</td></tr>`}).join('')
+    :'<tr><td colspan="8" class="mute">La liste est vide : ajoutez vos participants ci-dessus. </td></tr>';
+  if(pairs)renderPairs();
+}
+$('aRows').onclick=async e=>{const b=e.target.closest('.del');if(!b)return;const free=b.classList.contains('free');
+  if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent=free?'Libérer ?':'Supprimer ?';b.style.fontSize='13px';return}
+  const {error}=await api(free?'admin_liberer':'admin_supprimer',{id:b.dataset.id},true);if(error)b.textContent='Erreur';else loadAdmin()};
+$('bulkGo').onclick=async()=>{
+  const lines=$('bulk').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const recs=[],bad=[];
+  lines.forEach((l,i)=>{const c=l.split(/\t|;|,/).map(x=>x.trim());if(!c[0]||/^nom$/i.test(c[0])){if(c[0])return;bad.push(i+1);return}
+    recs.push({session:JEU,nom:c[0].slice(0,60),prenom:(c[1]||'').slice(0,60),groupe:(c[2]||'').slice(0,40),manager:/^(oui|o|yes|x|1)$/i.test(c[3]||'')})});
+  if(!recs.length){$('bulkMsg').textContent='Rien à ajouter : une ligne par personne, Nom ; Prénom ; Groupe ; Manager.';return}
+  const dup=recs.filter(r=>all.some(a=>a.nom.toLowerCase()===r.nom.toLowerCase()&&(a.prenom||'').toLowerCase()===r.prenom.toLowerCase()));
+  const ok=recs.filter(r=>!dup.includes(r));
+  if(ok.length){const {error}=await api('admin_ajouter',{personnes:ok.map(({session,...r})=>r)},true);if(error){$('bulkMsg').textContent='Ajout impossible : vérifiez votre connexion et réessayez.';return}}
+  $('bulkMsg').textContent=`✓ ${ok.length} personne${ok.length>1?'s':''} ajoutée${ok.length>1?'s':''}`+(dup.length?` · ${dup.length} déjà dans la liste, ignorée${dup.length>1?'s':''}`:'')+(recs.some(r=>!r.groupe)?' · ⚠️ certaines lignes n\'ont pas de groupe (pas de vote possible pour elles)':'');
+  $('bulk').value='';loadAdmin()};
+$('mkPairs').onclick=()=>{const list=rows.slice(),used=new Set(),all=[];
+  for(let a=0;a<list.length;a++)for(let b=a+1;b<list.length;b++)all.push([sim(list[a].s,list[b].s),a,b]);
+  all.sort((x,y)=>x[0]-y[0]);pairs=[];
+  for(const[,a,b]of all)if(!used.has(a)&&!used.has(b)){used.add(a);used.add(b);pairs.push([list[a],list[b]])}
+  list.forEach((x,i)=>{if(!used.has(i)){if(pairs.length)pairs[pairs.length-1].push(x);else pairs.push([x])}});renderPairs()};
+function renderPairs(){$('pairs').innerHTML=pairs.length?pairs.map((p,i)=>`<div class="pair"><b>${i+1}.</b> ${p.map(x=>`${esc(nm(x))} ${chip(dom(x.s))}`).join(' <span class="mute">+</span> ')}</div>`).join(''):'<p class="small mute">Pas encore de résultats.</p>'}
+$('copyAll').onclick=async()=>{
+  const L=[['Participant','Groupe','Manager','Rouge','Jaune','Vert','Bleu','Dominante','Secondaire','Divinité','Votes Rouge','Votes Jaune','Votes Vert','Votes Bleu','Perçu par les autres','Divinité vue par les autres','Écart','Affinité naturelle','Duo complémentaire'].join('\t')];
+  rows.forEach(e=>{const m=matchOf(e),n=total(e.v);L.push([nm(e),e.groupe,e.manager?'Oui':'Non',...e.s,C[dom(e.s)].n,C[sec(e.s)].n,GODS[godKey(e.s,ECART)].n,...e.v,n?topV(e.v).map(i=>C[i].n).join(' / '):'',n?GODS[godKey(e.v,0)].n:'',n?(topV(e.v).includes(dom(e.s))?'Non':'Oui'):'',m?nm(m.b):'',m?nm(m.w):''].join('\t'))});
+  try{await navigator.clipboard.writeText(L.join('\n'));$('copyMsg').textContent='Copié : collez-le dans Excel.'}catch(e){$('copyMsg').textContent='Copie refusée par le navigateur.'}};
+
+route();
+}
+</script>
+</body>
+</html>
