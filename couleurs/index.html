@@ -124,7 +124,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 #vHarmony{max-width:900px}
 #vHarmony:fullscreen{max-width:none;background:var(--bg);overflow:auto;padding:24px 4vw}
 #vHarmony:fullscreen .hfig{height:78vh}
-#vHarmony:fullscreen #hFull,#vHarmony:fullscreen #hPng,#vHarmony:fullscreen a.btn{display:none}
+#vHarmony:fullscreen #hNames,#vHarmony:fullscreen #hFull,#vHarmony:fullscreen #hPng,#vHarmony:fullscreen a.btn{display:none}
 .hfig{position:relative;height:min(92vw,620px);margin:14px 0 8px}.hfig svg{position:absolute;inset:0;width:100%;height:100%}
 .hbar{display:grid;grid-template-columns:6em minmax(0,1fr) 3.5em;gap:10px;align-items:center;margin:8px 0;font-weight:600}
 .hbar span:last-child{text-align:right;white-space:nowrap}
@@ -136,7 +136,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <p class="small mute" id="hName" style="margin:0"></p>
   <h2>L'harmonie du groupe</h2>
   <div class="seg" role="group" aria-label="Affichage" id="hMode"><button type="button" data-h="soi" aria-pressed="true">Comme on se voit</button><button type="button" data-h="autres" aria-pressed="false">Comme les autres nous voient</button><button type="button" data-h="ecarts" aria-pressed="false">Les écarts</button></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" id="hFull" type="button">Plein écran</button><button class="btn ghost" id="hPng" type="button">Télécharger l'image</button><span class="small mute" id="hPngMsg" style="align-self:center"></span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" id="hNames" type="button" aria-pressed="true">Masquer les noms</button><button class="btn ghost" id="hFull" type="button">Plein écran</button><button class="btn ghost" id="hPng" type="button">Télécharger l'image</button><span class="small mute" id="hPngMsg" style="align-self:center"></span></div>
   <div class="hfig"><svg id="hSvg" role="img" aria-label="Carte anonyme du groupe selon les quatre couleurs"></svg></div>
   <p class="small mute" id="hLegend"></p>
   <div class="hstats" id="hStats"></div>
@@ -185,7 +185,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
     <p class="small" id="bulkMsg" role="status"></p>
     <button class="btn" id="bulkGo">Ajouter à la liste</button>
   </div>
-  <a class="btn" href="#harmonie" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:4px">Diagramme de l'harmonie du groupe (sans noms) →</a>
+  <a class="btn" href="#harmonie" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:4px">Diagramme de l'harmonie du groupe →</a>
   <div class="kpis" id="aKpis"></div>
   <p id="aGap"></p>
   <div class="panel"><h3>Participants</h3><div style="overflow-x:auto"><table class="stack"><thead><tr><th>Participant</th><th>Se voit</th><th>Divinité</th><th>Vu par les autres</th><th>Le plus compatible</th><th>Le plus différent</th><th></th></tr></thead><tbody id="aRows"></tbody></table></div></div>
@@ -414,7 +414,8 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();$('lErr').textContent='';ad
 $('logout').onclick=()=>{adminKey=null;try{localStorage.removeItem('pantheon-owner-preview-key')}catch(e){}route()};
 $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(partLink());$('copyLink').textContent='Lien copié ✓'}catch(e){}};
 $('showQr').onclick=()=>{const w=$('qrWrap');w.classList.toggle('hide');if(!$('qr').childElementCount&&window.QRCode)new QRCode($('qr'),{text:partLink(),width:220,height:220})};
-let hMode='soi';
+let hMode='soi',hNames=true;
+$('hNames').onclick=()=>{hNames=!hNames;$('hNames').textContent=hNames?'Masquer les noms':'Afficher les noms';$('hNames').setAttribute('aria-pressed',String(hNames));renderHarmony()};
 document.querySelectorAll('#hMode button').forEach(b=>b.onclick=()=>{hMode=b.dataset.h;document.querySelectorAll('#hMode button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderHarmony()});
 const HT={0:["Peu de Rouge : les décisions peuvent traîner. Qui tranche quand il faut aller vite ?","Beaucoup de Rouge : efficace, mais gare aux rapports de force. Prend-on le temps d'écouter ?"],
 1:["Peu de Jaune : l'ambiance et la reconnaissance risquent d'être oubliées. Qui fait vivre l'équipe ?","Beaucoup de Jaune : plein d'idées et d'énergie. Qui assure le suivi et les délais ?"],
@@ -434,11 +435,12 @@ function renderHarmony(){
   const jit=i=>{const a=i*2.399,r=4+(i%3)*2;return[Math.cos(a)*r,Math.sin(a)*r]};
   const list=rows.slice().sort((a,b)=>a.id<b.id?-1:1),seen=list.filter(e=>total(e.v)>0);
   const dot=(x,y,i,hollow)=>hollow?`<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="${col(i)}" stroke-width="3"/>`:`<circle cx="${x}" cy="${y}" r="8" fill="${col(i)}" stroke="#fff" stroke-width="2"/>`;
+  const lab=(x,y,e)=>hNames?`<text x="${x>ox+S*.8?x-12:x+12}" y="${y+4}" text-anchor="${x>ox+S*.8?'end':'start'}" font-size="${W<520?10:12}" font-weight="600" fill="currentColor" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc(nm(e))}</text>`:'';
   let pts=[],legend='';
-  if(hMode==='soi'){pts=list.map(e=>e.s);h+=list.map((e,k)=>{const[p,q]=pos(e.s),[jx,jy]=jit(k);return dot(X(p)+jx,Y(q)+jy,dom(e.s))}).join('');legend=`Chaque point est une personne, placée d'après son questionnaire (${list.length} personne${list.length>1?'s':''}). Le grand cercle est le centre de gravité du groupe.`}
-  else if(hMode==='autres'){pts=seen.map(e=>e.v);h+=seen.map((e,k)=>{const[p,q]=pos(e.v),[jx,jy]=jit(k);return dot(X(p)+jx,Y(q)+jy,topV(e.v)[0])}).join('');legend=`Chaque point est une personne, placée d'après les votes de ses collègues (${seen.length} personne${seen.length>1?'s ont':' a'} reçu des votes). Le grand cercle est le centre de gravité du groupe.`}
+  if(hMode==='soi'){pts=list.map(e=>e.s);h+=list.map((e,k)=>{const[p,q]=pos(e.s),[jx,jy]=jit(k);return dot(X(p)+jx,Y(q)+jy,dom(e.s))+lab(X(p)+jx,Y(q)+jy,e)}).join('');legend=`Chaque point est une personne, placée d'après son questionnaire (${list.length} personne${list.length>1?'s':''}). Le grand cercle est le centre de gravité du groupe.`}
+  else if(hMode==='autres'){pts=seen.map(e=>e.v);h+=seen.map((e,k)=>{const[p,q]=pos(e.v),[jx,jy]=jit(k);return dot(X(p)+jx,Y(q)+jy,topV(e.v)[0])+lab(X(p)+jx,Y(q)+jy,e)}).join('');legend=`Chaque point est une personne, placée d'après les votes de ses collègues (${seen.length} personne${seen.length>1?'s ont':' a'} reçu des votes). Le grand cercle est le centre de gravité du groupe.`}
   else{pts=seen.map(e=>e.s);h+=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" opacity=".55"/></marker></defs>`;
-    h+=seen.map((e,k)=>{const[a,b]=pos(e.s),[c,d]=pos(e.v),[jx,jy]=jit(k);return `<line x1="${X(a)+jx}" y1="${Y(b)+jy}" x2="${X(c)+jx}" y2="${Y(d)+jy}" stroke="currentColor" opacity=".45" stroke-width="2" marker-end="url(#ar)"/>`+dot(X(a)+jx,Y(b)+jy,dom(e.s))+dot(X(c)+jx,Y(d)+jy,topV(e.v)[0],true)}).join('');
+    h+=seen.map((e,k)=>{const[a,b]=pos(e.s),[c,d]=pos(e.v),[jx,jy]=jit(k);return `<line x1="${X(a)+jx}" y1="${Y(b)+jy}" x2="${X(c)+jx}" y2="${Y(d)+jy}" stroke="currentColor" opacity=".45" stroke-width="2" marker-end="url(#ar)"/>`+dot(X(a)+jx,Y(b)+jy,dom(e.s))+dot(X(c)+jx,Y(d)+jy,topV(e.v)[0],true)+lab(X(a)+jx,Y(b)+jy,e)}).join('');
     legend='Point plein : comme la personne se voit. Cercle : comme ses collègues la voient. Plus la flèche est longue, plus l\'écart est grand.'}
   if(pts.length){const c=pts.map(pos).reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);h+=`<circle cx="${X(c[0])}" cy="${Y(c[1])}" r="15" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="${X(c[0])}" cy="${Y(c[1])}" r="3" fill="currentColor"/>`}
   else h+=`<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="15" fill="currentColor" opacity=".7">${hMode==='soi'?'Pas encore de questionnaire terminé':'Pas encore de votes'}</text>`;
@@ -460,7 +462,7 @@ function wrapText(ctx,txt,x,y,maxW,lh){const words=txt.split(' ');let line='';fo
 $('hPng').onclick=()=>{
   const svg=$('hSvg'),w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return;
   let src=svg.outerHTML.replace('<svg ',`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w*2}" height="${h*2}" font-family="Arial, sans-serif" color="#16181d" `);
-  src=src.replace(/var\(--([RJVB])\)/g,(m,k)=>HEX[k]).replace(/currentColor/g,'#16181d');
+  src=src.replace(/var\(--bg\)/g,'#ffffff').replace(/var\(--([RJVB])\)/g,(m,k)=>HEX[k]).replace(/currentColor/g,'#16181d');
   const img=new Image();
   img.onload=()=>{
     const W=1600,H=900,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
