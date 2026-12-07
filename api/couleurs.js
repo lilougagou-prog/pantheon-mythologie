@@ -3,7 +3,8 @@
 // couleurs_), même base Neon (DATABASE_URL), même clé propriétaire (OWNER_PREVIEW_KEY) pour
 // l'espace animation — rien à configurer en plus.
 //
-// Corps JSON { action, jeu, ... }.
+// Corps JSON { action, jeu, ... }. Chacun peut voter pour n'importe quel collègue du même jeu.
+// (Les colonnes groupe et manager existent encore en base mais ne sont plus utilisées.)
 // Actions publiques (participants) : liste, prendre, enregistrer, membres, voter, resultat.
 //   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
 //   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
@@ -73,7 +74,7 @@ function isOwner(req){
 async function moi(db, id, token){
   if(!isUuid(id) || !isUuid(token)) return null;
   const rows = await db`
-    SELECT id, session, groupe, s FROM couleurs_participants
+    SELECT id, session, s FROM couleurs_participants
     WHERE id = ${id} AND token = ${token} AND claimed_at IS NOT NULL
   `;
   return rows[0] || null;
@@ -104,8 +105,8 @@ module.exports = async function handler(req, res){
 
       if(action === "admin_lire"){
         const participants = await db`
-          SELECT id, nom, prenom, groupe, manager, claimed_at, s FROM couleurs_participants
-          WHERE session = ${jeu} ORDER BY groupe, nom, prenom
+          SELECT id, nom, prenom, claimed_at, s FROM couleurs_participants
+          WHERE session = ${jeu} ORDER BY nom, prenom
         `;
         const votes = await db`
           SELECT v.target, v.color FROM couleurs_votes v
@@ -122,8 +123,8 @@ module.exports = async function handler(req, res){
           const nom = txt(p && p.nom, 60);
           if(!nom) continue;
           await db`
-            INSERT INTO couleurs_participants (session, nom, prenom, groupe, manager)
-            VALUES (${jeu}, ${nom}, ${txt(p.prenom, 60)}, ${txt(p.groupe, 40)}, ${p.manager === true})
+            INSERT INTO couleurs_participants (session, nom, prenom)
+            VALUES (${jeu}, ${nom}, ${txt(p.prenom, 60)})
           `;
           added++;
         }
@@ -152,8 +153,8 @@ module.exports = async function handler(req, res){
     // ---------- Participants ----------
     if(action === "liste"){
       const rows = await db`
-        SELECT id, nom, prenom, groupe, claimed_at IS NOT NULL AS pris
-        FROM couleurs_participants WHERE session = ${jeu} ORDER BY groupe, nom, prenom
+        SELECT id, nom, prenom, claimed_at IS NOT NULL AS pris
+        FROM couleurs_participants WHERE session = ${jeu} ORDER BY nom, prenom
       `;
       res.status(200).json({ participants: rows });
       return;
@@ -164,7 +165,7 @@ module.exports = async function handler(req, res){
       const rows = await db`
         UPDATE couleurs_participants SET claimed_at = now(), token = gen_random_uuid()
         WHERE id = ${body.id} AND session = ${jeu} AND claimed_at IS NULL
-        RETURNING token, manager, groupe
+        RETURNING token
       `;
       if(!rows.length){ res.status(409).json({ error: "Ce nom a déjà été choisi." }); return; }
       res.status(200).json(rows[0]);
@@ -183,12 +184,11 @@ module.exports = async function handler(req, res){
     }
 
     if(action === "membres"){
-      if(!me.groupe){ res.status(200).json({ membres: [] }); return; }
       const rows = await db`
         SELECT o.id, o.nom, o.prenom, v.color AS mon_vote
         FROM couleurs_participants o
         LEFT JOIN couleurs_votes v ON v.voter = ${me.id} AND v.target = o.id
-        WHERE o.session = ${me.session} AND o.groupe = ${me.groupe} AND o.id <> ${me.id}
+        WHERE o.session = ${me.session} AND o.id <> ${me.id}
         ORDER BY o.nom, o.prenom
       `;
       res.status(200).json({ membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote })) });
@@ -197,12 +197,12 @@ module.exports = async function handler(req, res){
 
     if(action === "voter"){
       const color = Number(body.color);
-      if(!isUuid(body.target) || !Number.isInteger(color) || color < 0 || color > 3 || !me.groupe){
+      if(!isUuid(body.target) || !Number.isInteger(color) || color < 0 || color > 3){
         res.status(400).json({ error: "Vote invalide." }); return;
       }
       const t = await db`
         SELECT id FROM couleurs_participants
-        WHERE id = ${body.target} AND session = ${me.session} AND groupe = ${me.groupe} AND id <> ${me.id}
+        WHERE id = ${body.target} AND session = ${me.session} AND id <> ${me.id}
       `;
       if(!t.length){ res.status(403).json({ error: "Vote refusé." }); return; }
       await db`
