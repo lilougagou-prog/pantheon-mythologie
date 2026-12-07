@@ -81,8 +81,14 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 <body>
 <nav><b><span><i style="background:var(--R)"></i><i style="background:var(--J)"></i><i style="background:var(--V)"></i><i style="background:var(--B)"></i></span>4 couleurs</b></nav>
 
+<main class="wrap hide" id="vNoLink">
+  <h1>Jeu des 4 couleurs</h1>
+  <p>Pour participer, ouvrez le lien ou scannez le QR code donné par l'animatrice.</p>
+</main>
+
 <main class="wrap" id="vHome">
   <div class="deck" id="deck" aria-hidden="true"></div>
+  <p class="small mute" id="gHome" style="margin:0 0 6px"></p>
   <h1>Quelle est votre couleur&nbsp;?</h1>
   <p class="mute">20 questions, environ 8 minutes. Répondez spontanément, en pensant à votre façon d'être <b>au travail</b>. Il n'y a ni bonne ni mauvaise réponse : chacun possède les quatre couleurs, dans des proportions différentes.</p>
   <form id="idForm" novalidate>
@@ -128,7 +134,18 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <h2>Espace animation</h2>
   <p class="mute small"><span id="aStatus">Chargement…</span> · <button class="btn ghost" id="logout" style="min-height:36px;padding:4px 12px">Se déconnecter</button></p>
   <div class="panel">
-    <h3>Lien à donner aux participants</h3>
+    <div class="small mute">Groupe en cours</div>
+    <h2 id="gCur" style="margin:2px 0 4px"></h2>
+    <p id="gState" class="small" style="margin:0 0 10px"></p>
+    <button class="btn ghost" id="gClose"></button>
+    <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Tous mes groupes · créer un nouveau groupe</summary>
+      <form id="gNewForm" novalidate style="margin-top:10px"><div class="field"><label for="gNew">Nom du nouveau groupe</label><input id="gNew" placeholder="ex. Cadres — janvier 2027"></div>
+      <p class="small err" id="gErr" role="alert"></p><button class="btn">Créer et ouvrir ce groupe</button></form>
+      <div id="gList" style="margin-top:14px"></div>
+    </details>
+  </div>
+  <div class="panel">
+    <h3>Lien de ce groupe à donner aux participants</h3>
     <p style="word-break:break-all"><b id="pLink"></b></p>
     <button class="btn ghost" id="copyLink">Copier le lien</button> <button class="btn ghost" id="showQr">Afficher le QR code</button>
     <div id="qrWrap" class="hide"><div id="qr"></div></div>
@@ -200,7 +217,9 @@ const ECART=2;
 const godSeen=v=>{const o=[0,1,2,3].sort((a,b)=>v[b]-v[a]||a-b);if(v[o[1]]>0&&v[o[1]]*2>=v[o[0]]){const k=[o[0],o[1]].sort();return C[k[0]].k+C[k[1]].k}return C[o[0]].k};
 const godKey=(s,gap)=>{const o=[0,1,2,3].sort((a,b)=>s[b]-s[a]||a-b);if(s[o[1]]>0&&s[o[0]]-s[o[1]]<=gap){const k=[o[0],o[1]].sort();return C[k[0]].k+C[k[1]].k}return C[o[0]].k};
 
-const JEU=((new URLSearchParams(location.search).get('jeu')||'equipe').replace(/[^\w-]/g,'').slice(0,40))||'equipe';
+const PJEU=(new URLSearchParams(location.search).get('jeu')||'').replace(/[^\w-]/g,'').slice(0,40);
+let lastJeu=null;try{lastJeu=localStorage.getItem('c4-admin-jeu')}catch(e){}
+const JEU=PJEU||(location.hash==='#animation'?(lastJeu||'equipe'):'');
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const col=i=>`var(--${C[i].k})`;
@@ -223,7 +242,7 @@ async function api(action,body={},admin=false){
     const j=await r.json().catch(()=>({}));return r.ok?{data:j,error:null}:{data:null,error:{status:r.status,message:j.error||'Erreur'}};
   }catch(e){return{data:null,error:{status:0,message:'Réseau indisponible'}}}}
 const sb=true;
-const views=['vHome','vQuiz','vResult','vLogin','vAdmin'];
+const views=['vNoLink','vHome','vQuiz','vResult','vLogin','vAdmin'];
 const show=v=>{views.forEach(x=>$(x).classList.toggle('hide',x!==v));scrollTo(0,0)};
 
 /* ================= PARTICIPANT ================= */
@@ -240,6 +259,9 @@ async function loadRoster(){
   if(!sb){$('fWho').innerHTML='<option value="">Liste indisponible</option>';return}
   const {data:dd,error}=await api('liste');const data=dd&&dd.participants;
   if(error){$('fWho').innerHTML='<option value="">Liste indisponible (connexion ?)</option>';return}
+  $('gHome').textContent=dd.nom?'Groupe : '+dd.nom:'';
+  if(!dd.nom&&!(data||[]).length){$('fWho').innerHTML='<option value="">Lien inconnu</option>';$('idErr').textContent='Ce lien ne correspond à aucun groupe. Vérifiez-le auprès de l\'animatrice.';$('fGo').disabled=true;return}
+  if(dd.ferme){$('fWho').innerHTML='<option value="">Groupe clôturé</option>';$('idErr').textContent='Ce groupe est clôturé : il n\'est plus possible de participer.';$('fGo').disabled=true;return}
   roster=(data||[]).slice().sort((a,b)=>a.nom.localeCompare(b.nom,'fr')||a.prenom.localeCompare(b.prenom,'fr'));
   $('fWho').innerHTML='<option value="">— Touchez pour choisir —</option>'+roster.map(r=>`<option value="${esc(r.id)}" ${r.pris?'disabled':''}>${esc(r.nom)} ${esc(r.prenom)}${r.pris?' (déjà pris)':''}</option>`).join('');
 }
@@ -248,7 +270,7 @@ $('idForm').onsubmit=async e=>{e.preventDefault();const id=$('fWho').value;const
   $('fGo').disabled=true;$('idErr').textContent='';
   const {data,error}=await api('prendre',{id});$('fGo').disabled=false;
   const row=data;
-  if(error||!row){$('idErr').textContent=error&&error.status===409?'Ce nom a déjà été choisi sur un autre téléphone. Prévenez l\'animatrice.':'Connexion impossible, réessayez.';loadRoster();return}
+  if(error||!row){$('idErr').textContent=error&&error.status===423?'Ce groupe est clôturé : il n\'est plus possible de participer.':error&&error.status===409?'Ce nom a déjà été choisi sur un autre téléphone. Prévenez l\'animatrice.':'Connexion impossible, réessayez.';loadRoster();return}
   Object.assign(st,{id,token:row.token,nom:r.nom,prenom:r.prenom,synced:null});save();show('vQuiz');renderQ()};
 
 function renderQ(){
@@ -283,6 +305,7 @@ async function sync(){
   if(st.synced===sig){$('rSend').innerHTML='✓ Résultat envoyé à l\'animatrice.';return}
   $('rSend').textContent='Envoi de votre résultat…';
   const {error}=await api('enregistrer',{id:st.id,token:st.token,s});
+  if(error&&error.status===423){$('rSend').innerHTML='<span class="err">Le groupe est clôturé : ce résultat n\'a pas pu être envoyé.</span>';return}
   if(error){$('rSend').innerHTML='<span class="err">Envoi impossible (connexion ?).</span> <button class="btn ghost" id="retry" style="min-height:40px">Réessayer</button>';$('retry').onclick=sync;return}
   st.synced=sig;save();$('rSend').innerHTML='✓ Résultat envoyé à l\'animatrice.';poll();
 }
@@ -314,7 +337,7 @@ $('rVote').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b||b
   if(p===prev.p&&s===prev.s)return;
   x.mon_vote=p;x.mon_vote2=s;box.innerHTML=memHtml(x);box.querySelector('.err')?.remove();
   const {error}=await api('voter',{id:st.id,token:st.token,target:x.id,color:p,color2:s});
-  if(error){x.mon_vote=prev.p;x.mon_vote2=prev.s;box.innerHTML=memHtml(x)+'<p class="small err">Vote non enregistré, réessayez.</p>';return}
+  if(error){x.mon_vote=prev.p;x.mon_vote2=prev.s;box.innerHTML=memHtml(x)+(error.status===423?'<p class="small err">Le groupe est clôturé : les votes sont fermés.</p>':'<p class="small err">Vote non enregistré, réessayez.</p>');return}
   memSig='';poll()};
 function renderSeen(r){
   const s=scores(),d=dom(s),v=(r.recus||[0,0,0,0]).map(Number),n=Number(r.votants)||0;
@@ -341,15 +364,18 @@ function renderSeen(r){
 
 /* ================= ANIMATION ================= */
 let all=[],rows=[],votes=[],adminT=null;
-const partLink=()=>location.origin+'/couleurs/'+(JEU==='equipe'?'':'?jeu='+encodeURIComponent(JEU));
+const partLink=()=>location.origin+'/couleurs/?jeu='+encodeURIComponent(JEU);
 async function route(){
   if(location.hash!=='#animation'){
     if(adminT){clearInterval(adminT);adminT=null}
+    if(!JEU){show('vNoLink');return}
     if(st.id&&st.done){openResult()}else if(st.id){show('vQuiz');renderQ()}else{show('vHome');loadRoster()}return}
+  if(!JEU){location.replace('/couleurs/?jeu='+encodeURIComponent(lastJeu||'equipe')+'#animation');return}
   if(!adminKey){show('vLogin');return}
   const chk=await api('admin_check',{},true);
   if(chk.error){show('vLogin');$('lErr').textContent=chk.error.status===401?'Clé refusée.':'Connexion impossible pour le moment.';return}
-  show('vAdmin');$('pLink').textContent=partLink();loadAdmin();
+  try{localStorage.setItem('c4-admin-jeu',JEU)}catch(e){}
+  show('vAdmin');$('pLink').textContent=partLink();loadGroups();loadAdmin();
   if(!adminT)adminT=setInterval(()=>{if(!document.hidden)loadAdmin()},5000);
 }
 window.addEventListener('hashchange',route);
@@ -358,13 +384,28 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();$('lErr').textContent='';ad
 $('logout').onclick=()=>{adminKey=null;try{localStorage.removeItem('pantheon-owner-preview-key')}catch(e){}route()};
 $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(partLink());$('copyLink').textContent='Lien copié ✓'}catch(e){}};
 $('showQr').onclick=()=>{const w=$('qrWrap');w.classList.toggle('hide');if(!$('qr').childElementCount&&window.QRCode)new QRCode($('qr'),{text:partLink(),width:220,height:220})};
+let curFerme=false;
+async function loadGroups(){
+  const {data,error}=await api('admin_groupes',{},true);if(error)return;
+  const gs=data.groupes||[];
+  $('gList').innerHTML=gs.length?gs.map(g=>`<div class="pair" style="justify-content:space-between"><span><b>${esc(g.nom)}</b>${g.jeu===JEU?' <span class="small mute">(en cours)</span>':''}<br><span class="small mute">${new Date(g.created_at).toLocaleDateString('fr-FR')} · ${g.termines}/${g.inscrits} terminés · ${g.closed_at?'clôturé':'ouvert'}</span></span>${g.jeu===JEU?'':`<a class="btn ghost" style="min-height:40px;padding:8px 14px;text-decoration:none" href="/couleurs/?jeu=${encodeURIComponent(g.jeu)}#animation">Ouvrir</a>`}</div>`).join(''):'<p class="small mute">Aucun groupe pour l\'instant.</p>';
+}
+$('gNewForm').onsubmit=async e=>{e.preventDefault();const nom=$('gNew').value.trim();if(!nom){$('gErr').textContent='Donnez un nom au groupe.';return}
+  const {data,error}=await api('admin_creer',{nom},true);if(error){$('gErr').textContent='Création impossible, réessayez.';return}
+  location.href='/couleurs/?jeu='+encodeURIComponent(data.jeu)+'#animation'};
+$('gClose').onclick=async()=>{const b=$('gClose');
+  if(!curFerme&&b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmer la clôture ?';return}
+  b.dataset.ok='';const {error}=await api('admin_cloturer',{ferme:!curFerme},true);if(!error){await loadAdmin();loadGroups()}};
 async function loadAdmin(){
   const {data,error}=await api('admin_lire',{},true);
   if(error){$('aStatus').textContent=error.status===401?'Clé refusée.':'Lecture impossible pour le moment.';return}
+  curFerme=!!data.ferme;$('gCur').textContent=data.nom||JEU;
+  $('gState').innerHTML=curFerme?'<b class="err">Clôturé</b> · les résultats sont conservés, plus personne ne peut répondre ni voter. Les participants peuvent toujours relire leur fiche.':'<b style="color:var(--V)">Ouvert</b> · les participants peuvent répondre et voter.';
+  if($('gClose').dataset.ok!=='1')$('gClose').textContent=curFerme?'Rouvrir ce groupe':'Clôturer ce groupe';
   all=(data.participants||[]).map(x=>({...x,s:x.s?x.s.map(Number):null}));rows=all.filter(x=>x.s);votes=data.votes||[];
   all.forEach(r=>{r.v=[0,0,0,0];r.nv=0;});const byId=Object.fromEntries(all.map(r=>[r.id,r]));
   votes.forEach(x=>{const r=byId[x.target];if(!r)return;r.v[x.color]+=2;if(x.color2!==null&&x.color2!==undefined)r.v[x.color2]+=1;r.nv++});
-  $('aStatus').textContent=`Jeu « ${JEU} » · ${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+  $('aStatus').textContent=`${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
   renderAdmin();
 }
 function matchOf(e){const o=rows.filter(x=>x.id!==e.id);if(!o.length)return null;let b=o[0],w=o[0];for(const x of o){if(sim(e.s,x.s)>sim(e.s,b.s))b=x;if(sim(e.s,x.s)<sim(e.s,w.s))w=x}return{b,w,bs:sim(e.s,b.s)}}

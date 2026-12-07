@@ -9,7 +9,7 @@
 //   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
 //   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
 // Actions animatrice (en-tête x-owner-preview-key = OWNER_PREVIEW_KEY) : admin_check,
-//   admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
+//   admin_groupes, admin_creer, admin_cloturer, admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
 const crypto = require("crypto");
 const { neon } = require("@neondatabase/serverless");
 
@@ -51,6 +51,15 @@ async function ensureSchema(){
       CHECK (voter <> target)
     );
   `;
+  // Un « groupe » (= une séance) par valeur de jeu ; clôturé = plus de choix de nom, de réponses ni de votes
+  await db`
+    CREATE TABLE IF NOT EXISTS couleurs_sessions (
+      jeu TEXT PRIMARY KEY,
+      nom TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      closed_at TIMESTAMPTZ
+    );
+  `;
   await db`ALTER TABLE couleurs_votes ADD COLUMN IF NOT EXISTS color2 SMALLINT CHECK (color2 BETWEEN 0 AND 3);`;
   schemaReady = true;
 }
@@ -62,6 +71,12 @@ const jeuOf = v => (typeof v === "string" && /^[\w-]{1,40}$/.test(v) ? v : null)
 const scoresOk = s => Array.isArray(s) && s.length === 4 &&
   s.every(x => Number.isInteger(x) && x >= 0 && x <= 20) && s.reduce((a, b) => a + b, 0) === 20;
 const nomAffiche = p => (p.prenom ? p.prenom.trim()[0].toUpperCase() + ". " : "") + p.nom;
+
+async function groupe(db, jeu){
+  const rows = await db`SELECT jeu, nom, closed_at FROM couleurs_sessions WHERE jeu = ${jeu}`;
+  return rows[0] || null;
+}
+const ferme = g => !!(g && g.closed_at);
 
 function isOwner(req){
   const expected = process.env.OWNER_PREVIEW_KEY;
@@ -104,6 +119,41 @@ module.exports = async function handler(req, res){
 
       if(action === "admin_check"){ res.status(200).json({ ok: true }); return; }
 
+      if(action === "admin_groupes"){
+        // Rattrape les jeux créés avant l'existence des groupes
+        await db`
+          INSERT INTO couleurs_sessions (jeu, nom)
+          SELECT DISTINCT session, session FROM couleurs_participants ON CONFLICT (jeu) DO NOTHING
+        `;
+        const groupes = await db`
+          SELECT g.jeu, g.nom, g.created_at, g.closed_at,
+                 count(p.id)::int AS inscrits, count(p.s)::int AS termines
+          FROM couleurs_sessions g LEFT JOIN couleurs_participants p ON p.session = g.jeu
+          GROUP BY g.jeu ORDER BY g.created_at DESC
+        `;
+        res.status(200).json({ groupes });
+        return;
+      }
+
+      if(action === "admin_creer"){
+        const nom = txt(body.nom, 60);
+        if(!nom){ res.status(400).json({ error: "Nom du groupe manquant." }); return; }
+        const base = nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || "groupe";
+        const code = base + "-" + crypto.randomBytes(3).toString("hex");   // lien difficile à deviner
+        await db`INSERT INTO couleurs_sessions (jeu, nom) VALUES (${code}, ${nom})`;
+        res.status(200).json({ jeu: code, nom });
+        return;
+      }
+
+      if(action === "admin_cloturer"){
+        await db`INSERT INTO couleurs_sessions (jeu, nom) VALUES (${jeu}, ${jeu}) ON CONFLICT (jeu) DO NOTHING`;
+        if(body.ferme === true) await db`UPDATE couleurs_sessions SET closed_at = now() WHERE jeu = ${jeu}`;
+        else await db`UPDATE couleurs_sessions SET closed_at = NULL WHERE jeu = ${jeu}`;
+        res.status(200).json({ ok: true });
+        return;
+      }
+
       if(action === "admin_lire"){
         const participants = await db`
           SELECT id, nom, prenom, claimed_at, s FROM couleurs_participants
@@ -113,11 +163,13 @@ module.exports = async function handler(req, res){
           SELECT v.target, v.color, v.color2 FROM couleurs_votes v
           JOIN couleurs_participants p ON p.id = v.target WHERE p.session = ${jeu}
         `;
-        res.status(200).json({ participants, votes });
+        const g = await groupe(db, jeu);
+        res.status(200).json({ participants, votes, nom: g ? g.nom : jeu, ferme: ferme(g) });
         return;
       }
 
       if(action === "admin_ajouter"){
+        await db`INSERT INTO couleurs_sessions (jeu, nom) VALUES (${jeu}, ${jeu}) ON CONFLICT (jeu) DO NOTHING`;
         const list = Array.isArray(body.personnes) ? body.personnes.slice(0, 300) : [];
         let added = 0;
         for(const p of list){
@@ -157,12 +209,14 @@ module.exports = async function handler(req, res){
         SELECT id, nom, prenom, claimed_at IS NOT NULL AS pris
         FROM couleurs_participants WHERE session = ${jeu} ORDER BY nom, prenom
       `;
-      res.status(200).json({ participants: rows });
+      const g = await groupe(db, jeu);
+      res.status(200).json({ participants: rows, nom: g ? g.nom : null, ferme: ferme(g) });
       return;
     }
 
     if(action === "prendre"){
       if(!isUuid(body.id)){ res.status(400).json({ error: "Identifiant invalide." }); return; }
+      if(ferme(await groupe(db, jeu))){ res.status(423).json({ error: "Ce groupe est clôturé." }); return; }
       const rows = await db`
         UPDATE couleurs_participants SET claimed_at = now(), token = gen_random_uuid()
         WHERE id = ${body.id} AND session = ${jeu} AND claimed_at IS NULL
@@ -175,6 +229,10 @@ module.exports = async function handler(req, res){
 
     const me = await moi(db, body.id, body.token);
     if(!me){ res.status(403).json({ error: "Accès refusé." }); return; }
+
+    if((action === "enregistrer" || action === "voter") && ferme(await groupe(db, me.session))){
+      res.status(423).json({ error: "Ce groupe est clôturé." }); return;
+    }
 
     if(action === "enregistrer"){
       const s = Array.isArray(body.s) ? body.s.map(Number) : null;
