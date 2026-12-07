@@ -1,0 +1,242 @@
+// POST /api/couleurs — « Jeu des 4 couleurs » (couleurs/index.html), atelier d'équipe sur les
+// styles de management. Indépendant de l'app Panthéon : ses propres tables (préfixe
+// couleurs_), même base Neon (DATABASE_URL), même clé propriétaire (OWNER_PREVIEW_KEY) pour
+// l'espace animation — rien à configurer en plus.
+//
+// Corps JSON { action, jeu, ... }.
+// Actions publiques (participants) : liste, prendre, enregistrer, membres, voter, resultat.
+//   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
+//   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
+// Actions animatrice (en-tête x-owner-preview-key = OWNER_PREVIEW_KEY) : admin_check,
+//   admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
+const crypto = require("crypto");
+const { neon } = require("@neondatabase/serverless");
+
+let cachedSql = null;
+function sql(){
+  if(!cachedSql){
+    if(!process.env.DATABASE_URL) throw new Error("Variable d'environnement manquante : DATABASE_URL");
+    cachedSql = neon(process.env.DATABASE_URL);
+  }
+  return cachedSql;
+}
+
+let schemaReady = false;
+async function ensureSchema(){
+  if(schemaReady) return;
+  const db = sql();
+  await db`
+    CREATE TABLE IF NOT EXISTS couleurs_participants (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      token UUID NOT NULL DEFAULT gen_random_uuid(),
+      session TEXT NOT NULL,
+      nom TEXT NOT NULL,
+      prenom TEXT NOT NULL DEFAULT '',
+      groupe TEXT NOT NULL DEFAULT '',
+      manager BOOLEAN NOT NULL DEFAULT false,
+      claimed_at TIMESTAMPTZ,
+      s SMALLINT[],
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `;
+  await db`CREATE INDEX IF NOT EXISTS couleurs_participants_session ON couleurs_participants (session, groupe);`;
+  await db`
+    CREATE TABLE IF NOT EXISTS couleurs_votes (
+      voter UUID NOT NULL REFERENCES couleurs_participants(id) ON DELETE CASCADE,
+      target UUID NOT NULL REFERENCES couleurs_participants(id) ON DELETE CASCADE,
+      color SMALLINT NOT NULL CHECK (color BETWEEN 0 AND 3),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (voter, target),
+      CHECK (voter <> target)
+    );
+  `;
+  schemaReady = true;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = v => typeof v === "string" && UUID_RE.test(v);
+const txt = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const jeuOf = v => (typeof v === "string" && /^[\w-]{1,40}$/.test(v) ? v : null);
+const scoresOk = s => Array.isArray(s) && s.length === 4 &&
+  s.every(x => Number.isInteger(x) && x >= 0 && x <= 20) && s.reduce((a, b) => a + b, 0) === 20;
+const nomAffiche = p => (p.prenom ? p.prenom.trim()[0].toUpperCase() + ". " : "") + p.nom;
+
+function isOwner(req){
+  const expected = process.env.OWNER_PREVIEW_KEY;
+  const given = req.headers["x-owner-preview-key"];
+  if(!expected || typeof given !== "string") return false;
+  const a = Buffer.from(given), b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Participant authentifié par son jeton (jamais par son seul identifiant).
+async function moi(db, id, token){
+  if(!isUuid(id) || !isUuid(token)) return null;
+  const rows = await db`
+    SELECT id, session, groupe, s FROM couleurs_participants
+    WHERE id = ${id} AND token = ${token} AND claimed_at IS NOT NULL
+  `;
+  return rows[0] || null;
+}
+
+function similarite(a, b){
+  const ta = a.reduce((x, y) => x + y, 0) || 1, tb = b.reduce((x, y) => x + y, 0) || 1;
+  return 1 - a.reduce((acc, x, i) => acc + Math.abs(x / ta - b[i] / tb), 0) / 2;
+}
+
+module.exports = async function handler(req, res){
+  res.setHeader("Cache-Control", "no-store");
+  if(req.method !== "POST"){ res.status(405).json({ error: "Méthode non autorisée." }); return; }
+  const body = req.body || {};
+  const action = body.action;
+  const jeu = jeuOf(body.jeu);
+  if(!jeu){ res.status(400).json({ error: "Jeu invalide." }); return; }
+
+  try {
+    await ensureSchema();
+    const db = sql();
+
+    // ---------- Animatrice ----------
+    if(typeof action === "string" && action.startsWith("admin_")){
+      if(!isOwner(req)){ res.status(401).json({ error: "Clé invalide." }); return; }
+
+      if(action === "admin_check"){ res.status(200).json({ ok: true }); return; }
+
+      if(action === "admin_lire"){
+        const participants = await db`
+          SELECT id, nom, prenom, groupe, manager, claimed_at, s FROM couleurs_participants
+          WHERE session = ${jeu} ORDER BY groupe, nom, prenom
+        `;
+        const votes = await db`
+          SELECT v.target, v.color FROM couleurs_votes v
+          JOIN couleurs_participants p ON p.id = v.target WHERE p.session = ${jeu}
+        `;
+        res.status(200).json({ participants, votes });
+        return;
+      }
+
+      if(action === "admin_ajouter"){
+        const list = Array.isArray(body.personnes) ? body.personnes.slice(0, 300) : [];
+        let added = 0;
+        for(const p of list){
+          const nom = txt(p && p.nom, 60);
+          if(!nom) continue;
+          await db`
+            INSERT INTO couleurs_participants (session, nom, prenom, groupe, manager)
+            VALUES (${jeu}, ${nom}, ${txt(p.prenom, 60)}, ${txt(p.groupe, 40)}, ${p.manager === true})
+          `;
+          added++;
+        }
+        res.status(200).json({ added });
+        return;
+      }
+
+      if(action === "admin_supprimer" || action === "admin_liberer"){
+        if(!isUuid(body.id)){ res.status(400).json({ error: "Identifiant invalide." }); return; }
+        if(action === "admin_supprimer"){
+          await db`DELETE FROM couleurs_participants WHERE id = ${body.id} AND session = ${jeu}`;
+        } else {
+          await db`
+            UPDATE couleurs_participants SET claimed_at = NULL, s = NULL, token = gen_random_uuid()
+            WHERE id = ${body.id} AND session = ${jeu}
+          `;
+        }
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      res.status(400).json({ error: "Action inconnue." });
+      return;
+    }
+
+    // ---------- Participants ----------
+    if(action === "liste"){
+      const rows = await db`
+        SELECT id, nom, prenom, groupe, claimed_at IS NOT NULL AS pris
+        FROM couleurs_participants WHERE session = ${jeu} ORDER BY groupe, nom, prenom
+      `;
+      res.status(200).json({ participants: rows });
+      return;
+    }
+
+    if(action === "prendre"){
+      if(!isUuid(body.id)){ res.status(400).json({ error: "Identifiant invalide." }); return; }
+      const rows = await db`
+        UPDATE couleurs_participants SET claimed_at = now(), token = gen_random_uuid()
+        WHERE id = ${body.id} AND session = ${jeu} AND claimed_at IS NULL
+        RETURNING token, manager, groupe
+      `;
+      if(!rows.length){ res.status(409).json({ error: "Ce nom a déjà été choisi." }); return; }
+      res.status(200).json(rows[0]);
+      return;
+    }
+
+    const me = await moi(db, body.id, body.token);
+    if(!me){ res.status(403).json({ error: "Accès refusé." }); return; }
+
+    if(action === "enregistrer"){
+      const s = Array.isArray(body.s) ? body.s.map(Number) : null;
+      if(!scoresOk(s)){ res.status(400).json({ error: "Scores invalides." }); return; }
+      await db`UPDATE couleurs_participants SET s = ${s} WHERE id = ${me.id}`;
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    if(action === "membres"){
+      if(!me.groupe){ res.status(200).json({ membres: [] }); return; }
+      const rows = await db`
+        SELECT o.id, o.nom, o.prenom, v.color AS mon_vote
+        FROM couleurs_participants o
+        LEFT JOIN couleurs_votes v ON v.voter = ${me.id} AND v.target = o.id
+        WHERE o.session = ${me.session} AND o.groupe = ${me.groupe} AND o.id <> ${me.id}
+        ORDER BY o.nom, o.prenom
+      `;
+      res.status(200).json({ membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote })) });
+      return;
+    }
+
+    if(action === "voter"){
+      const color = Number(body.color);
+      if(!isUuid(body.target) || !Number.isInteger(color) || color < 0 || color > 3 || !me.groupe){
+        res.status(400).json({ error: "Vote invalide." }); return;
+      }
+      const t = await db`
+        SELECT id FROM couleurs_participants
+        WHERE id = ${body.target} AND session = ${me.session} AND groupe = ${me.groupe} AND id <> ${me.id}
+      `;
+      if(!t.length){ res.status(403).json({ error: "Vote refusé." }); return; }
+      await db`
+        INSERT INTO couleurs_votes (voter, target, color) VALUES (${me.id}, ${body.target}, ${color})
+        ON CONFLICT (voter, target) DO UPDATE SET color = EXCLUDED.color, created_at = now()
+      `;
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    if(action === "resultat"){
+      const recus = [0, 0, 0, 0];
+      const votes = await db`SELECT color FROM couleurs_votes WHERE target = ${me.id}`;
+      votes.forEach(v => { recus[v.color]++; });
+      let proche = null, oppose = null;
+      if(me.s){
+        const autres = await db`
+          SELECT nom, prenom, s FROM couleurs_participants
+          WHERE session = ${me.session} AND id <> ${me.id} AND s IS NOT NULL
+        `;
+        const mine = me.s.map(Number);
+        for(const o of autres){
+          const s = o.s.map(Number), sim = similarite(mine, s), item = { nom: nomAffiche(o), s, sim };
+          if(!proche || sim > proche.sim) proche = item;
+          if(!oppose || sim < oppose.sim) oppose = item;
+        }
+      }
+      res.status(200).json({ recus, proche, oppose });
+      return;
+    }
+
+    res.status(400).json({ error: "Action inconnue." });
+  } catch(err) {
+    console.error("Erreur /api/couleurs:", err);
+    res.status(500).json({ error: "Service momentanément indisponible." });
+  }
+};
