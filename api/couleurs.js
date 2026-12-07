@@ -9,7 +9,7 @@
 //   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
 //   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
 // Actions animatrice (en-tête x-owner-preview-key = OWNER_PREVIEW_KEY) : admin_check,
-//   admin_groupes, admin_creer, admin_cloturer, admin_votes (ouvrir/fermer les votes), admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
+//   admin_groupes, admin_creer, admin_cloturer, admin_votes (ouvrir/fermer les votes), admin_saisir (questionnaire papier), admin_lire, admin_ajouter, admin_supprimer, admin_liberer.
 const crypto = require("crypto");
 const { neon } = require("@neondatabase/serverless");
 
@@ -190,6 +190,19 @@ module.exports = async function handler(req, res){
           added++;
         }
         res.status(200).json({ added });
+        return;
+      }
+
+      if(action === "admin_saisir"){
+        // Résultat d'un questionnaire papier saisi par l'animatrice
+        const s = Array.isArray(body.s) ? body.s.map(Number) : null;
+        if(!isUuid(body.id) || !scoresOk(s)){ res.status(400).json({ error: "Scores invalides (total 20)." }); return; }
+        const rows = await db`
+          UPDATE couleurs_participants SET s = ${s}, claimed_at = COALESCE(claimed_at, now())
+          WHERE id = ${body.id} AND session = ${jeu} RETURNING id
+        `;
+        if(!rows.length){ res.status(404).json({ error: "Participant introuvable." }); return; }
+        res.status(200).json({ ok: true });
         return;
       }
 

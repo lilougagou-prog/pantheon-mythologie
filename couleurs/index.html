@@ -122,6 +122,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 
 <style>
 #vHarmony{max-width:900px}
+.row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.row4 input{width:100%;text-align:center}
 .step{padding:12px 0;border-bottom:1px solid var(--line)}.step:last-child{border:0}.step p{margin:4px 0 8px}
 .row-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.row-b a{display:inline-flex;align-items:center;text-decoration:none}
 #vProfils{max-width:900px}.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:700px){.pgrid{grid-template-columns:minmax(0,1fr)}}
@@ -201,7 +202,16 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   </div>
   <div class="panel">
     <h3>Déroulé de la séance</h3>
-    <div class="step"><b>1. Chacun fait son test</b><p class="small mute" id="st1">Projetez le QR code ci-dessus.</p></div>
+    <div class="step"><b>1. Chacun fait son test</b><p class="small mute" id="st1">Projetez le QR code ci-dessus.</p>
+      <div class="row-b"><a class="btn ghost" href="/couleurs/questionnaire.html" target="_blank" rel="noopener">Questionnaire papier à imprimer</a></div>
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Saisir un questionnaire papier</summary>
+        <form id="papForm" novalidate>
+          <div class="field"><label for="papWho">Participant</label><select id="papWho"></select></div>
+          <div class="row4" id="papS"></div>
+          <p class="small" id="papMsg" role="status"></p>
+          <button class="btn">Enregistrer le résultat</button>
+        </form>
+      </details></div>
     <div class="step"><b>2. Présentation des profils</b><div class="row-b"><a class="btn ghost" href="#profils">Voir les profils</a><a class="btn ghost" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint</a></div></div>
     <div class="step"><b>3. Chacun évalue les autres</b><p class="small" id="st3"></p><button class="btn" id="voteBtn" type="button">Ouvrir les votes</button></div>
     <div class="step"><b>4. Bilan sur toute l'équipe</b><div class="row-b"><a class="btn ghost" href="#harmonie">Diagramme de l'harmonie →</a></div></div>
@@ -513,6 +523,17 @@ function renderProfils(){
   $('pGods').innerHTML=['R','J','V','B','RJ','RB','RV','JV','JB','VB'].map(k=>godCard(k,k.length>1?'Divinité double':'Divinité pure').replace(' · vos couleurs ',' · couleurs ')).join('');
 }
 let curFerme=false,votesOpen=false;
+$('papS').innerHTML=C.map((c,i)=>`<div class="field"><label for="pap${i}" style="color:${col(i)}">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:12px">${gn(i)}</small></label><input id="pap${i}" type="number" inputmode="numeric" min="0" max="20"></div>`).join('');
+function renderPap(){const sel=$('papWho'),cur=sel.value;
+  sel.innerHTML='<option value="">— Choisir —</option>'+all.slice().sort((a,b)=>a.nom.localeCompare(b.nom,'fr')).map(e=>`<option value="${esc(e.id)}">${esc(nm(e))}${e.s?' (déjà saisi)':''}</option>`).join('');
+  if(all.some(e=>e.id===cur))sel.value=cur}
+$('papForm').onsubmit=async e=>{e.preventDefault();const id=$('papWho').value,s=[0,1,2,3].map(i=>parseInt($('pap'+i).value,10)||0);
+  if(!id){$('papMsg').textContent='Choisissez le participant.';return}
+  if(total(s)!==20){$('papMsg').textContent=`Le total fait ${total(s)} au lieu de 20 : vérifiez la feuille.`;return}
+  const {error}=await api('admin_saisir',{id,s},true);
+  if(error){$('papMsg').textContent='Enregistrement impossible, réessayez.';return}
+  const who=all.find(x=>x.id===id);$('papMsg').textContent=`✓ Résultat de ${who?nm(who):'ce participant'} enregistré.`;
+  [0,1,2,3].forEach(i=>$('pap'+i).value='');$('papWho').value='';loadAdmin()};
 $('voteBtn').onclick=async()=>{const b=$('voteBtn');b.disabled=true;const {error}=await api('admin_votes',{ouvert:!votesOpen},true);b.disabled=false;if(!error)loadAdmin()};
 async function loadGroups(){
   const {data,error}=await api('admin_groupes',{},true);if(error)return;
@@ -539,7 +560,7 @@ $('gCur').textContent=data.nom||JEU;
   votes.forEach(x=>{const r=byId[x.target];if(!r)return;r.v[x.color]+=2;if(x.color2!==null&&x.color2!==undefined)r.v[x.color2]+=1;r.nv++});
   $('aStatus').textContent=`${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
   $('st1').textContent=`${rows.length} test${rows.length>1?'s':''} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''}. Projetez le QR code ci-dessus.`;
-  renderAdmin();if(!$('vHarmony').classList.contains('hide'))renderHarmony();
+  renderPap();renderAdmin();if(!$('vHarmony').classList.contains('hide'))renderHarmony();
 }
 function matchOf(e){const o=rows.filter(x=>x.id!==e.id);if(!o.length)return null;let b=o[0],w=o[0];for(const x of o){if(sim(e.s,x.s)>sim(e.s,b.s))b=x;if(sim(e.s,x.s)<sim(e.s,w.s))w=x}return{b,w,bs:sim(e.s,b.s)}}
 function renderAdmin(){
