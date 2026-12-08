@@ -94,10 +94,12 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   <h1>Quel dieu es-tu&nbsp;?</h1>
   <p class="mute">20 questions, environ 8 minutes. Répondez spontanément, en pensant à votre façon d'être <b>au travail</b>. Il n'y a ni bonne ni mauvaise réponse : chacun possède les quatre couleurs, dans des proportions différentes.</p>
   <form id="idForm" novalidate>
-    <div class="field"><label for="fWho">Je choisis mon nom</label><select id="fWho"><option value="">Chargement de la liste…</option></select></div>
+    <div id="whoList" class="hide"><div class="field"><label for="fWho">Je choisis mon nom</label><select id="fWho"><option value="">Chargement de la liste…</option></select></div>
+      <button type="button" class="btn ghost" id="toFree" style="width:100%;margin-bottom:14px">Je ne suis pas dans la liste</button></div>
+    <div id="whoFree" class="hide"><div class="field"><label for="fNom">Nom</label><input id="fNom" autocomplete="family-name" maxlength="60"></div>
+      <div class="field"><label for="fPrenom">Prénom</label><input id="fPrenom" autocomplete="given-name" maxlength="60"></div></div>
     <p id="idErr" class="small err" role="alert"></p>
     <button class="btn" style="width:100%" id="fGo">C'est moi, je commence</button>
-    <p class="small mute">Votre nom n'est pas dans la liste ? Prévenez l'animatrice.</p>
   </form>
 </main>
 
@@ -197,7 +199,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
   </div>
   <div class="panel">
     <h3>Liste des participants</h3>
-    <p class="small mute">Collez une ligne par personne, depuis Excel ou à la main : <b>Nom ; Prénom</b>. Exemple : <i>Aiello ; Marie</i></p>
+    <p class="small mute"><b>Facultatif</b> : chacun peut taper lui-même son nom en arrivant. Pour préparer une liste quand même, collez une ligne par personne, depuis Excel ou à la main : <b>Nom ; Prénom</b>. Exemple : <i>Aiello ; Marie</i></p>
     <textarea id="bulk" rows="6" style="width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,sans-serif"></textarea>
     <p class="small" id="bulkMsg" role="status"></p>
     <button class="btn" id="bulkGo">Ajouter à la liste</button>
@@ -317,7 +319,8 @@ const save=()=>LS.set(KEY,st);
 const scores=()=>{const s=[0,0,0,0];st.ans.forEach((a,qi)=>{if(a!=null)s[Q[qi][1][a][0]]++});return s};
 
 $('deck').innerHTML=['athena','dionysos','zeus','hermes','hades'].map((n,i)=>`<div style="transform:translateX(-50%) rotate(${(i-2)*11}deg);background:var(--card);overflow:hidden"><img src="/couleurs/img/${n}.webp" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:16px"></div>`).join('');
-let roster=[];
+let roster=[],freeMode=false;
+$('toFree').onclick=()=>{freeMode=true;$('whoList').classList.add('hide');$('whoFree').classList.remove('hide');$('fNom').focus()};
 async function loadRoster(){
   if(!sb){$('fWho').innerHTML='<option value="">Liste indisponible</option>';return}
   const {data:dd,error}=await api('liste');const data=dd&&dd.participants;
@@ -325,10 +328,18 @@ async function loadRoster(){
   $('gHome').textContent=dd.nom?'Groupe : '+dd.nom:'';
   if(!dd.nom&&!(data||[]).length){$('fWho').innerHTML='<option value="">Lien inconnu</option>';$('idErr').textContent='Ce lien ne correspond à aucun groupe. Vérifiez-le auprès de l\'animatrice.';$('fGo').disabled=true;return}
   if(dd.ferme){$('fWho').innerHTML='<option value="">Groupe clôturé</option>';$('idErr').textContent='Ce groupe est clôturé : il n\'est plus possible de participer.';$('fGo').disabled=true;return}
+  const avail=(data||[]).filter(r=>!r.pris).length;freeMode=!avail;
+  $('whoList').classList.toggle('hide',freeMode);$('whoFree').classList.toggle('hide',!freeMode);
   roster=(data||[]).slice().sort((a,b)=>a.nom.localeCompare(b.nom,'fr')||a.prenom.localeCompare(b.prenom,'fr'));
   $('fWho').innerHTML='<option value="">— Touchez pour choisir —</option>'+roster.map(r=>`<option value="${esc(r.id)}" ${r.pris?'disabled':''}>${esc(r.nom)} ${esc(r.prenom)}${r.pris?' (déjà pris)':''}</option>`).join('');
 }
-$('idForm').onsubmit=async e=>{e.preventDefault();const id=$('fWho').value;const r=roster.find(x=>x.id===id);
+$('idForm').onsubmit=async e=>{e.preventDefault();
+  if(freeMode){const nom=$('fNom').value.trim(),prenom=$('fPrenom').value.trim();
+    if(!nom||!prenom){$('idErr').textContent='Indiquez votre nom et votre prénom.';return}
+    $('fGo').disabled=true;$('idErr').textContent='';const {data,error}=await api('inscrire',{nom,prenom});$('fGo').disabled=false;
+    if(error||!data){$('idErr').textContent=error&&error.status===409?'Ce nom est déjà utilisé sur un autre téléphone. Prévenez l\'animatrice.':error&&error.status===423?'Ce groupe est clôturé : il n\'est plus possible de participer.':'Inscription impossible, réessayez.';return}
+    Object.assign(st,{id:data.id,token:data.token,nom,prenom,synced:null});save();show('vQuiz');renderQ();return}
+  const id=$('fWho').value;const r=roster.find(x=>x.id===id);
   if(!r){$('idErr').textContent='Choisissez votre nom dans la liste.';return}
   $('fGo').disabled=true;$('idErr').textContent='';
   const {data,error}=await api('prendre',{id});$('fGo').disabled=false;

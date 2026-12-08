@@ -5,7 +5,7 @@
 //
 // Corps JSON { action, jeu, ... }. Chacun peut voter pour n'importe quel collègue du même jeu.
 // (Les colonnes groupe et manager existent encore en base mais ne sont plus utilisées.)
-// Actions publiques (participants) : liste, prendre, enregistrer, membres, voter, resultat.
+// Actions publiques (participants) : liste, inscrire (nom tapé librement), prendre, enregistrer, membres, voter, resultat.
 //   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
 //   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
 // Actions animatrice (en-tête x-owner-preview-key = OWNER_PREVIEW_KEY) : admin_check,
@@ -232,6 +232,29 @@ module.exports = async function handler(req, res){
       `;
       const g = await groupe(db, jeu);
       res.status(200).json({ participants: rows, nom: g ? g.nom : null, ferme: ferme(g) });
+      return;
+    }
+
+    if(action === "inscrire"){
+      // Inscription libre : le participant tape son nom (reprend la ligne s'il était déjà dans la liste)
+      const nom = txt(body.nom, 60), prenom = txt(body.prenom, 60);
+      if(!nom || !prenom){ res.status(400).json({ error: "Nom et prénom obligatoires." }); return; }
+      const g = await groupe(db, jeu);
+      if(!g){ res.status(404).json({ error: "Groupe inconnu." }); return; }
+      if(ferme(g)){ res.status(423).json({ error: "Ce groupe est clôturé." }); return; }
+      const existe = await db`
+        SELECT id, claimed_at FROM couleurs_participants
+        WHERE session = ${jeu} AND lower(nom) = lower(${nom}) AND lower(prenom) = lower(${prenom})
+        ORDER BY claimed_at NULLS FIRST LIMIT 1
+      `;
+      if(existe.length && existe[0].claimed_at){ res.status(409).json({ error: "Ce nom est déjà utilisé sur un autre téléphone." }); return; }
+      const rows = existe.length
+        ? await db`UPDATE couleurs_participants SET claimed_at = now(), token = gen_random_uuid()
+                   WHERE id = ${existe[0].id} AND claimed_at IS NULL RETURNING id, token`
+        : await db`INSERT INTO couleurs_participants (session, nom, prenom, claimed_at)
+                   VALUES (${jeu}, ${nom}, ${prenom}, now()) RETURNING id, token`;
+      if(!rows.length){ res.status(409).json({ error: "Ce nom est déjà utilisé sur un autre téléphone." }); return; }
+      res.status(200).json(rows[0]);
       return;
     }
 
