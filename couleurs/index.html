@@ -142,7 +142,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 <main class="wrap hide" id="vProfils">
   <h2>Les profils</h2>
   <p class="mute">Les 4 couleurs, puis les 10 divinités. Une divinité « double » est attribuée quand les deux premières couleurs ont 2 points d'écart ou moins.</p>
-  <div class="row-b" style="margin-bottom:18px"><a class="btn" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint (avec notes)</a><a class="btn ghost" href="#animation">← Retour à l'animation</a></div>
+  <div class="row-b" style="margin-bottom:18px"><a class="btn dlDeck" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint (avec le QR code du groupe)</a><a class="btn ghost" href="#animation">← Retour à l'animation</a><span class="small mute dlMsg" style="align-self:center"></span></div>
   <h3>Les 4 couleurs</h3>
   <div class="pgrid" id="pCols"></div>
   <h3 style="margin-top:26px">Les 10 divinités</h3>
@@ -214,7 +214,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
           <button class="btn">Enregistrer le résultat</button>
         </form>
       </details></div>
-    <div class="step"><b>2. Présentation des profils</b><div class="row-b"><a class="btn ghost" href="#profils">Voir les profils</a><a class="btn ghost" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint</a></div></div>
+    <div class="step"><b>2. Présentation des profils</b><div class="row-b"><a class="btn ghost" href="#profils">Voir les profils</a><a class="btn ghost dlDeck" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint</a><span class="small mute dlMsg" style="align-self:center"></span></div></div>
     <div class="step"><b>3. Chacun évalue les autres</b><p class="small" id="st3"></p><button class="btn" id="voteBtn" type="button">Ouvrir les votes</button></div>
     <div class="step"><b>4. Bilan sur toute l'équipe</b><div class="row-b"><a class="btn ghost" href="#harmonie">Diagramme de l'harmonie →</a></div></div>
   </div>
@@ -530,6 +530,34 @@ function renderProfils(){
   $('pGods').innerHTML=['R','J','V','B','RJ','RB','RV','JV','JB','VB'].map(k=>godCard(k,k.length>1?'Divinité double':'Divinité pure').replace(' · vos couleurs ',' · couleurs ')).join('');
 }
 let curFerme=false,votesOpen=false;
+// PowerPoint personnalisé : QR code + lien du groupe en cours injectés dans la diapositive « Étape 1 »
+const DECK_TOKEN='pantheon-mythologie.vercel.app/couleurs/';
+const loadScript=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
+function qrPng(text){return new Promise((ok,ko)=>{if(!window.QRCode)return ko(new Error('qr'));
+  const d=document.createElement('div');new QRCode(d,{text,width:560,height:560,correctLevel:QRCode.CorrectLevel.M});
+  const src=d.querySelector('canvas');if(!src)return ko(new Error('qr'));
+  const c=document.createElement('canvas');c.width=c.height=600;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,600,600);x.drawImage(src,20,20,560,560);
+  c.toBlob(b=>b?b.arrayBuffer().then(ok):ko(new Error('png')),'image/png')})}
+async function downloadDeck(btn){
+  const msgs=document.querySelectorAll('.dlMsg');const say=m=>msgs.forEach(e=>e.textContent=m);
+  const label=btn.textContent;btn.textContent='Préparation…';
+  try{
+    if(!window.JSZip)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    const [buf,png]=await Promise.all([fetch('/couleurs/profils-4-couleurs.pptx').then(r=>{if(!r.ok)throw new Error('pptx');return r.arrayBuffer()}),qrPng(partLink())]);
+    const zip=await JSZip.loadAsync(buf),link=partLink().replace(/^https?:\/\//,'').replace(/&/g,'&amp;').replace(/</g,'&lt;');let done=false;
+    for(const name of Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n))){
+      const xml=await zip.file(name).async('string');if(!xml.includes(DECK_TOKEN))continue;
+      zip.file(name,xml.split(DECK_TOKEN).join(link));
+      const rels=await zip.file(name.replace('slides/','slides/_rels/')+'.rels').async('string');
+      const m=rels.match(/Target="\.\.\/media\/([^"]+\.png)"/);if(m){zip.file('ppt/media/'+m[1],png);done=true}
+    }
+    if(!done)throw new Error('slide');
+    const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='quel-dieu-es-tu-'+JEU+'.pptx';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('✓ PowerPoint téléchargé avec le QR code de ce groupe.');
+  }catch(e){say('QR code non ajouté : téléchargement de la version standard.');location.href='/couleurs/profils-4-couleurs.pptx'}
+  btn.textContent=label}
+document.querySelectorAll('.dlDeck').forEach(b=>b.onclick=e=>{e.preventDefault();downloadDeck(b)});
 $('papS').innerHTML=C.map((c,i)=>`<div class="field"><label for="pap${i}" style="color:${col(i)}">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:12px">${gn(i)}</small></label><input id="pap${i}" type="number" inputmode="numeric" min="0" max="20"></div>`).join('');
 function renderPap(){const sel=$('papWho'),cur=sel.value;
   sel.innerHTML='<option value="">— Choisir —</option>'+all.slice().sort((a,b)=>a.nom.localeCompare(b.nom,'fr')).map(e=>`<option value="${esc(e.id)}">${esc(nm(e))}${e.s?' (déjà saisi)':''}</option>`).join('');
