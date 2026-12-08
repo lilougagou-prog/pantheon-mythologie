@@ -316,7 +316,7 @@ LS.set('c4-shuf',shuffle);
 const save=()=>LS.set(KEY,st);
 const scores=()=>{const s=[0,0,0,0];st.ans.forEach((a,qi)=>{if(a!=null)s[Q[qi][1][a][0]]++});return s};
 
-$('deck').innerHTML=['athena','dionysos','hestia','hermes','hades'].map((n,i)=>`<div style="transform:translateX(-50%) rotate(${(i-2)*11}deg);background:var(--card);overflow:hidden"><img src="/couleurs/img/${n}.webp" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:16px"></div>`).join('');
+$('deck').innerHTML=['athena','dionysos','zeus','hermes','hades'].map((n,i)=>`<div style="transform:translateX(-50%) rotate(${(i-2)*11}deg);background:var(--card);overflow:hidden"><img src="/couleurs/img/${n}.webp" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:16px"></div>`).join('');
 let roster=[];
 async function loadRoster(){
   if(!sb){$('fWho').innerHTML='<option value="">Liste indisponible</option>';return}
@@ -350,7 +350,7 @@ $('redo').onclick=()=>{st.ans=Array(20).fill(null);st.i=0;st.done=false;save();s
 function openResult(){show('vResult');renderTop();sync();startPoll()}
 // Illustrations : ajouter le fichier dans /couleurs/img puis son nom ici
 const GIMG={R:'zeus',J:'dionysos',V:'hestia',B:'hephaistos',RJ:'apollon',RB:'athena',RV:'artemis',JV:'demeter',JB:'hermes',VB:'hades'};
-const GIMG_OK=new Set(['dionysos','hestia','hephaistos','apollon','athena','artemis','demeter','hermes','hades']);
+const GIMG_OK=new Set(['zeus','dionysos','hestia','hephaistos','apollon','athena','artemis','demeter','hermes','hades']);
 const gimg=k=>GIMG_OK.has(GIMG[k])?'/couleurs/img/'+GIMG[k]+'.webp':null;
 const gav=k=>gimg(k)?`<img class="gav" src="${gimg(k)}" alt="">`:'';
 function godCard(k,label){const g=GODS[k],cs=k.split('').map(x=>C.findIndex(c=>c.k===x));
