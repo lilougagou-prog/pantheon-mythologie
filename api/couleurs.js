@@ -5,7 +5,7 @@
 //
 // Corps JSON { action, jeu, ... }. Chacun peut voter pour n'importe quel collègue du même jeu.
 // (Les colonnes groupe et manager existent encore en base mais ne sont plus utilisées.)
-// Actions publiques (participants) : liste, inscrire (nom tapé librement), prendre, enregistrer, membres, voter, resultat.
+// Actions publiques (participants) : liste, inscrire (nom tapé librement), prendre, enregistrer, membres (avec la sélection de 5 collègues proposés), passer, voter, resultat.
 //   Un participant « prend » un nom de la liste préparée par l'animatrice et reçoit un jeton
 //   secret, exigé ensuite pour envoyer ses scores, voter ou lire son résultat.
 // Actions animatrice (en-tête x-owner-preview-key = OWNER_PREVIEW_KEY) : admin_check,
@@ -61,6 +61,14 @@ async function ensureSchema(){
     );
   `;
   await db`ALTER TABLE couleurs_sessions ADD COLUMN IF NOT EXISTS votes_ouverts BOOLEAN NOT NULL DEFAULT false;`;
+  // « Je ne le connais pas assez » : collègue retiré de la sélection proposée
+  await db`
+    CREATE TABLE IF NOT EXISTS couleurs_passes (
+      voter UUID NOT NULL REFERENCES couleurs_participants(id) ON DELETE CASCADE,
+      target UUID NOT NULL REFERENCES couleurs_participants(id) ON DELETE CASCADE,
+      PRIMARY KEY (voter, target)
+    );
+  `;
   await db`ALTER TABLE couleurs_votes ADD COLUMN IF NOT EXISTS color2 SMALLINT CHECK (color2 BETWEEN 0 AND 3);`;
   schemaReady = true;
 }
@@ -95,6 +103,21 @@ async function moi(db, id, token){
     WHERE id = ${id} AND token = ${token} AND claimed_at IS NOT NULL
   `;
   return rows[0] || null;
+}
+
+// Répartition équilibrée : chacun se voit proposer QUOTA collègues, et chacun en reçoit ≈ QUOTA.
+// Les participants sont placés sur un cercle dans un ordre pseudo-aléatoire stable (hachage de
+// l'id) ; on propose les suivants sur le cercle, en sautant ceux marqués « je ne connais pas ».
+const QUOTA = 5;
+const ordre = id => crypto.createHash("sha1").update(String(id)).digest("hex");
+function selection(meId, tous, passes){
+  const ring = tous.slice().sort((a, b) => (ordre(a.id) < ordre(b.id) ? -1 : 1));
+  const i = ring.findIndex(p => p.id === meId), out = new Set();
+  for(let k = 1; k < ring.length && out.size < QUOTA; k++){
+    const p = ring[(i + k) % ring.length];
+    if(!passes.has(p.id)) out.add(p.id);
+  }
+  return out;
 }
 
 function similarite(a, b){
@@ -295,15 +318,26 @@ module.exports = async function handler(req, res){
         SELECT o.id, o.nom, o.prenom, v.color AS mon_vote, v.color2 AS mon_vote2
         FROM couleurs_participants o
         LEFT JOIN couleurs_votes v ON v.voter = ${me.id} AND v.target = o.id
-        WHERE o.session = ${me.session} AND o.id <> ${me.id}
+        WHERE o.session = ${me.session}
         ORDER BY o.nom, o.prenom
       `;
-      res.status(200).json({ votes_ouverts: !!(g && g.votes_ouverts) && !ferme(g), membres: rows.map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote, mon_vote2: r.mon_vote2 })) });
+      const passes = new Set((await db`SELECT target FROM couleurs_passes WHERE voter = ${me.id}`).map(r => r.target));
+      const sel = selection(me.id, rows, passes);
+      res.status(200).json({ votes_ouverts: !!(g && g.votes_ouverts) && !ferme(g), quota: QUOTA,
+        membres: rows.filter(r => r.id !== me.id).map(r => ({ id: r.id, nom: nomAffiche(r), mon_vote: r.mon_vote, mon_vote2: r.mon_vote2, propose: sel.has(r.id) })) });
+      return;
+    }
+
+    if(action === "passer"){
+      if(!isUuid(body.target) || body.target === me.id){ res.status(400).json({ error: "Collègue invalide." }); return; }
+      await db`INSERT INTO couleurs_passes (voter, target) VALUES (${me.id}, ${body.target}) ON CONFLICT DO NOTHING`;
+      await db`DELETE FROM couleurs_votes WHERE voter = ${me.id} AND target = ${body.target}`;
+      res.status(200).json({ ok: true });
       return;
     }
 
     if(action === "voter"){
-      // Couleur principale obligatoire, secondaire facultative (différente de la principale)
+      // Divinité choisie : color = sa (première) couleur, color2 = sa seconde couleur si divinité double
       const color = Number(body.color);
       const color2 = body.color2 === null || body.color2 === undefined ? null : Number(body.color2);
       const ok2 = color2 === null || (Number.isInteger(color2) && color2 >= 0 && color2 <= 3 && color2 !== color);
@@ -324,10 +358,10 @@ module.exports = async function handler(req, res){
     }
 
     if(action === "resultat"){
-      // Points reçus : 2 par couleur principale, 1 par couleur secondaire
+      // Chaque vote désigne une divinité : simple = 2 points sur sa couleur, double = 1 point sur chacune
       const recus = [0, 0, 0, 0];
       const votes = await db`SELECT color, color2 FROM couleurs_votes WHERE target = ${me.id}`;
-      votes.forEach(v => { recus[v.color] += 2; if(v.color2 !== null) recus[v.color2] += 1; });
+      votes.forEach(v => { if(v.color2 === null) recus[v.color] += 2; else { recus[v.color] += 1; recus[v.color2] += 1; } });
       let proche = null, oppose = null;
       if(me.s){
         const autres = await db`

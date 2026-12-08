@@ -53,6 +53,14 @@ nav i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right
 .cols button.J{color:#1a1500}.cols button[aria-pressed=true]{opacity:1;border-color:var(--ink)}
 .cols.s2 button{min-height:40px;font-size:13px}.cols button:disabled{opacity:.12;cursor:default}
 .vl{font-size:12px;color:var(--mute);margin:2px 0 -2px}
+.gods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.gods button{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:4px 2px 5px;cursor:pointer;font:600 11px/1.15 Inter,sans-serif;min-height:44px}
+.gods button img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:3px}
+.gods button i{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 1px}
+.gods button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink);background:var(--card)}
+.gods.has button:not([aria-pressed=true]){opacity:.55}
+.pass{border:0;background:none;color:var(--mute);text-decoration:underline;font-size:13px;cursor:pointer;padding:6px 0;min-height:36px}
+@media(max-width:380px){.gods{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .cmp{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:4px 10px;align-items:center;margin:14px 0}
 .cmp .t{height:12px;border-radius:4px}
 .lab{font-size:12px;color:var(--mute);grid-column:2}
@@ -113,10 +121,12 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 <main class="wrap hide" id="vResult">
   <div id="rTop"></div>
   <p id="rSend" class="small" role="status"></p>
-  <h3 style="margin-top:24px">Votez pour vos collègues</h3>
-  <p class="small mute">Pour chaque collègue, choisissez la couleur que vous voyez le plus chez lui ou chez elle au travail et, si vous le souhaitez, une couleur secondaire. Votez pour les collègues que vous connaissez bien (au moins 3). Personne ne verra qui a voté quoi.</p>
-  <div class="field" id="vSearchBox"><label for="vSearch">Chercher un collègue</label><input id="vSearch" type="search" autocomplete="off"></div>
-  <div id="rVote"><p class="small mute">Chargement de la liste…</p></div>
+  <h3 style="margin-top:24px">Quel dieu voyez-vous chez vos collègues&nbsp;?</h3>
+  <p class="small mute">Pour chacun des collègues proposés, touchez la divinité qui lui ressemble le plus au travail. Environ 30 secondes par personne. Personne ne verra qui a voté quoi.</p>
+  <div id="rVote"><p class="small mute">Chargement…</p></div>
+  <div id="vMore" class="hide"><h4 style="margin:22px 0 6px;font:600 17px Outfit,Inter,sans-serif">Évaluer d'autres collègues (facultatif)</h4>
+    <div class="field" id="vSearchBox"><label for="vSearch">Tapez au moins 2 lettres de son nom</label><input id="vSearch" type="search" autocomplete="off"></div>
+    <div id="rOthers"></div></div>
   <h3 style="margin-top:28px">Ce que les autres voient de moi</h3>
   <div id="rSeen"><p class="small mute">En attente des votes de vos collègues…</p></div>
   <h3 style="margin-top:28px">Mes compatibilités</h3>
@@ -396,30 +406,35 @@ async function poll(){
   if(!m.error)renderMembers(m.data.membres||[],m.data.votes_ouverts!==false);
   if(!r.error&&r.data)renderSeen(r.data);
 }
-function filterMem(){const q=($('vSearch').value||'').trim().toLowerCase();document.querySelectorAll('#rVote .mem').forEach(m=>m.classList.toggle('hide',!!q&&!m.dataset.n.includes(q)))}
-function memHtml(x){const p=x.mon_vote??null,s=x.mon_vote2??null;
-  return `<b>${esc(x.nom)}</b><div class="vl">Couleur principale</div><div class="cols" role="group" aria-label="Couleur principale pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-k="1" data-c="${i}" aria-pressed="${p===i}" style="background:${col(i)}">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:11px">${gn(i)}</small></button>`).join('')}</div>
-  <div class="vl">Couleur secondaire (facultatif, touchez à nouveau pour l'enlever)</div><div class="cols s2" role="group" aria-label="Couleur secondaire pour ${esc(x.nom)}">${C.map((c,i)=>`<button class="${c.k}" data-t="${esc(x.id)}" data-k="2" data-c="${i}" aria-pressed="${s===i}" ${p===null||p===i?'disabled':''} style="background:${col(i)}">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:11px">${gn(i)}</small></button>`).join('')}</div>`}
+function filterMem(){const q=($('vSearch').value||'').trim().toLowerCase();document.querySelectorAll('#rOthers .mem').forEach(m=>m.classList.toggle('hide',q.length<2||!m.dataset.n.includes(q)))}
+const GODKEYS=['R','J','V','B','RJ','RB','RV','JV','JB','VB'];
+const voteKey=x=>x.mon_vote==null?null:x.mon_vote2==null?C[x.mon_vote].k:[x.mon_vote,x.mon_vote2].sort().map(i=>C[i].k).join('');
+function memHtml(x){const cur=voteKey(x);
+  return `<b>${esc(x.nom)}</b><div class="gods${cur?' has':''}" role="group" aria-label="Divinité pour ${esc(x.nom)}">${GODKEYS.map(k=>`<button type="button" data-t="${esc(x.id)}" data-g="${k}" aria-pressed="${cur===k}">${gimg(k)?`<img src="${gimg(k)}" alt="" loading="lazy">`:''}${GODS[k].n}<br>${k.split('').map(c=>`<i style="background:var(--${c})"></i>`).join('')}</button>`).join('')}</div>${x.propose&&!cur?`<button type="button" class="pass" data-pass="${esc(x.id)}">Je ne le connais pas assez</button>`:''}`}
 let members=[];
 function renderMembers(list,open){
-  const sig=JSON.stringify([open,list.map(x=>[x.id,x.mon_vote,x.mon_vote2])]);if(sig===memSig)return;memSig=sig;members=list.map(x=>({...x}));
-  $('vSearchBox').classList.toggle('hide',!open);
-  if(!open){$('rVote').innerHTML='<div class="insight"><b>Les votes ne sont pas encore ouverts.</b><br>L\'animatrice va d\'abord présenter les profils. Cette page se mettra à jour toute seule dès l\'ouverture des votes.</div>';return}
-  if(!list.length){$('rVote').innerHTML=`<p class="small mute">La liste de vos collègues n'est pas encore disponible. Elle se met à jour toute seule.</p>`;return}
-  const done=list.filter(x=>x.mon_vote!=null).length;
-  $('rVote').innerHTML=`<p class="small" id="vCount"><b>${done}/${list.length}</b> vote${done>1?'s':''} donné${done>1?'s':''}</p>`+members.map(x=>`<div class="mem" data-id="${esc(x.id)}" data-n="${esc(String(x.nom).toLowerCase())}">${memHtml(x)}</div>`).join('');filterMem();
+  const sig=JSON.stringify([open,list.map(x=>[x.id,x.mon_vote,x.mon_vote2,x.propose])]);if(sig===memSig)return;memSig=sig;members=list.map(x=>({...x}));
+  $('vMore').classList.toggle('hide',!open);
+  if(!open){$('rVote').innerHTML='<div class="insight"><b>Les votes ne sont pas encore ouverts.</b><br>L\'animatrice va d\'abord présenter les profils. Cette page se mettra à jour toute seule dès l\'ouverture des votes.</div>';$('rOthers').innerHTML='';return}
+  const prop=members.filter(x=>x.propose),extra=members.filter(x=>!x.propose&&x.mon_vote!=null),rest=members.filter(x=>!x.propose&&x.mon_vote==null);
+  if(!prop.length&&!extra.length){$('rVote').innerHTML='<p class="small mute">Pas encore de collègues à évaluer. La liste se met à jour toute seule.</p>'}
+  else{const done=prop.filter(x=>x.mon_vote!=null).length;
+    $('rVote').innerHTML=`<p class="small"><b>${done}/${prop.length}</b> collègue${prop.length>1?'s':''} évalué${prop.length>1?'s':''}${done===prop.length&&prop.length?' ✓ merci !':''}</p>`+[...prop,...extra].map(x=>`<div class="mem" data-id="${esc(x.id)}">${memHtml(x)}</div>`).join('')}
+  $('rOthers').innerHTML=rest.map(x=>`<div class="mem hide" data-id="${esc(x.id)}" data-n="${esc(String(x.nom).toLowerCase())}">${memHtml(x)}</div>`).join('');filterMem();
 }
 
 $('vSearch').oninput=filterMem;
-$('rVote').onclick=async e=>{const b=e.target.closest('button[data-t]');if(!b||b.disabled||!sb)return;
-  const x=members.find(m=>m.id===b.dataset.t);if(!x)return;const box=b.closest('.mem'),c=+b.dataset.c;
-  const prev={p:x.mon_vote??null,s:x.mon_vote2??null};let p=prev.p,s=prev.s;
-  if(b.dataset.k==='1'){p=c;if(s===c)s=null}else{if(p===null||c===p)return;s=s===c?null:c}
-  if(p===prev.p&&s===prev.s)return;
-  x.mon_vote=p;x.mon_vote2=s;box.innerHTML=memHtml(x);box.querySelector('.err')?.remove();
-  const {error}=await api('voter',{id:st.id,token:st.token,target:x.id,color:p,color2:s});
-  if(error){x.mon_vote=prev.p;x.mon_vote2=prev.s;box.innerHTML=memHtml(x)+(error.status===409?'<p class="small err">Les votes ne sont pas encore ouverts.</p>':error.status===423?'<p class="small err">Le groupe est clôturé : les votes sont fermés.</p>':'<p class="small err">Vote non enregistré, réessayez.</p>');return}
-  memSig='';poll()};
+async function onVoteClick(e){
+  const ps=e.target.closest('button[data-pass]');
+  if(ps){ps.disabled=true;const {error}=await api('passer',{id:st.id,token:st.token,target:ps.dataset.pass});if(error){ps.disabled=false;return}memSig='';poll();return}
+  const b=e.target.closest('button[data-g]');if(!b||!sb)return;
+  const x=members.find(m=>m.id===b.dataset.t);if(!x)return;const box=b.closest('.mem'),k=b.dataset.g;if(voteKey(x)===k)return;
+  const cs=k.split('').map(c=>C.findIndex(y=>y.k===c)),prev=[x.mon_vote,x.mon_vote2];
+  x.mon_vote=cs[0];x.mon_vote2=cs.length>1?cs[1]:null;box.innerHTML=memHtml(x);
+  const {error}=await api('voter',{id:st.id,token:st.token,target:x.id,color:x.mon_vote,color2:x.mon_vote2});
+  if(error){[x.mon_vote,x.mon_vote2]=prev;box.innerHTML=memHtml(x)+(error.status===409?'<p class="small err">Les votes ne sont pas encore ouverts.</p>':error.status===423?'<p class="small err">Le groupe est clôturé : les votes sont fermés.</p>':'<p class="small err">Vote non enregistré, réessayez.</p>');return}
+  memSig='';poll()}
+$('rVote').onclick=onVoteClick;$('rOthers').onclick=onVoteClick;
 function renderSeen(r){
   const s=scores(),d=dom(s),v=(r.recus||[0,0,0,0]).map(Number),n=Number(r.votants)||0;
   if(!n)$('rSeen').innerHTML='<p class="small mute">En attente des votes de vos collègues… (mise à jour automatique)</p>';
@@ -432,7 +447,7 @@ function renderSeen(r){
     const gMe=godKey(s,ECART),gThem=godSeen(v),G2=GODS[gThem];
     const godLine=gMe===gThem?`<div class="insight">${gav(gThem)}<b>Vos collègues voient aussi en vous ${G2.n}.</b> Aucun doute possible : l'Olympe est unanime.</div>`
       :`<div class="insight">${gav(gThem)}<b>Vous vous voyez ${GODS[gMe].n}… vos collègues voient en vous ${G2.n}, ${G2.t[0].toLowerCase()+G2.t.slice(1)} !</b><br>Ce qu'ils remarquent : ${G2.q[0].toLowerCase()}, ${G2.q[1].toLowerCase()}. Et peut-être aussi : ${G2.x[0].toLowerCase()} 😉</div>`;
-    $('rSeen').innerHTML=godLine+`<div class="cmp">${C.map((c,i)=>`<span style="grid-row:span 2;font-weight:600">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:12px;opacity:.8">${gn(i)}</small></span><span class="t"><i style="width:${Math.round(p[i]*100)}%;background:${col(i)}"></i></span><span class="t"><i style="width:${Math.round(q[i]*100)}%;background:${col(i)};opacity:.45"></i></span>`).join('')}<span></span><span class="lab">Barre pleine : moi · barre claire : les autres (${n} collègue${n>1?'s':''} · principale 2 pts, secondaire 1 pt)</span></div><div class="insight">${msg}</div>`+
+    $('rSeen').innerHTML=godLine+`<div class="cmp">${C.map((c,i)=>`<span style="grid-row:span 2;font-weight:600">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:12px;opacity:.8">${gn(i)}</small></span><span class="t"><i style="width:${Math.round(p[i]*100)}%;background:${col(i)}"></i></span><span class="t"><i style="width:${Math.round(q[i]*100)}%;background:${col(i)};opacity:.45"></i></span>`).join('')}<span></span><span class="lab">Barre pleine : moi · barre claire : les autres (${n} collègue${n>1?'s':''})</span></div><div class="insight">${msg}</div>`+
       (hidden.length?`<div class="insight">Côté peu visible : votre part ${hidden.map(cn).join(' et ')} ressort dans votre questionnaire, mais personne ne l'a désignée. Elle se voit peut-être peu au travail.</div>`:'');
   }
   const pr=r.proche,op=r.oppose;
@@ -603,7 +618,7 @@ $('gCur').textContent=data.nom||JEU;
   if($('gClose').dataset.ok!=='1')$('gClose').textContent=curFerme?'Rouvrir ce groupe':'Clôturer ce groupe';
   all=(data.participants||[]).map(x=>({...x,s:x.s?x.s.map(Number):null}));rows=all.filter(x=>x.s);votes=data.votes||[];
   all.forEach(r=>{r.v=[0,0,0,0];r.nv=0;});const byId=Object.fromEntries(all.map(r=>[r.id,r]));
-  votes.forEach(x=>{const r=byId[x.target];if(!r)return;r.v[x.color]+=2;if(x.color2!==null&&x.color2!==undefined)r.v[x.color2]+=1;r.nv++});
+  votes.forEach(x=>{const r=byId[x.target];if(!r)return;if(x.color2===null||x.color2===undefined)r.v[x.color]+=2;else{r.v[x.color]+=1;r.v[x.color2]+=1}r.nv++});
   $('aStatus').textContent=`${rows.length} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''} · ${votes.length} vote${votes.length>1?'s':''} · mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
   $('st1').textContent=`${rows.length} test${rows.length>1?'s':''} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''}. Projetez le QR code ci-dessus.`;
   renderPap();renderAdmin();if(!$('vHarmony').classList.contains('hide'))renderHarmony();
