@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jeu des 4 couleurs</title>
+<title>Quel dieu es-tu ?</title>
 <meta name="theme-color" content="#16181d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -67,6 +67,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 @media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
 
 .god{border:2px solid var(--ink);border-radius:22px;padding:20px 18px;margin:18px 0;background:var(--card)}
+.gimg{display:block;width:100%;aspect-ratio:1;max-height:440px;object-fit:cover;object-position:50% 20%;border-radius:16px;margin:8px 0 14px;background:var(--line)}
+.gav{width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px}
 .god .gn{font:800 clamp(34px,9vw,52px)/1 Outfit;margin:4px 0 2px}
 .god .gt{font-weight:600;color:var(--mute);margin-bottom:10px}
 .qd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
@@ -79,17 +81,17 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 </style>
 </head>
 <body>
-<nav><b><span><i style="background:var(--R)"></i><i style="background:var(--J)"></i><i style="background:var(--V)"></i><i style="background:var(--B)"></i></span>4 couleurs</b></nav>
+<nav><b><span><i style="background:var(--R)"></i><i style="background:var(--J)"></i><i style="background:var(--V)"></i><i style="background:var(--B)"></i></span>Quel dieu es-tu&nbsp;?</b></nav>
 
 <main class="wrap hide" id="vNoLink">
-  <h1>Jeu des 4 couleurs</h1>
+  <h1>Quel dieu es-tu&nbsp;?</h1>
   <p>Pour participer, ouvrez le lien ou scannez le QR code donné par l'animatrice.</p>
 </main>
 
 <main class="wrap" id="vHome">
   <div class="deck" id="deck" aria-hidden="true"></div>
   <p class="small mute" id="gHome" style="margin:0 0 6px"></p>
-  <h1>Quelle est votre couleur&nbsp;?</h1>
+  <h1>Quel dieu es-tu&nbsp;?</h1>
   <p class="mute">20 questions, environ 8 minutes. Répondez spontanément, en pensant à votre façon d'être <b>au travail</b>. Il n'y a ni bonne ni mauvaise réponse : chacun possède les quatre couleurs, dans des proportions différentes.</p>
   <form id="idForm" novalidate>
     <div class="field"><label for="fWho">Je choisis mon nom</label><select id="fWho"><option value="">Chargement de la liste…</option></select></div>
@@ -314,7 +316,7 @@ LS.set('c4-shuf',shuffle);
 const save=()=>LS.set(KEY,st);
 const scores=()=>{const s=[0,0,0,0];st.ans.forEach((a,qi)=>{if(a!=null)s[Q[qi][1][a][0]]++});return s};
 
-$('deck').innerHTML=C.map((c,i)=>`<div style="background:${col(i)};color:${fg(i)};transform:translateX(-50%) rotate(${(i-1.5)*14}deg)">${c.s}</div>`).join('');
+$('deck').innerHTML=['athena','dionysos','hestia','hermes','hades'].map((n,i)=>`<div style="transform:translateX(-50%) rotate(${(i-2)*11}deg);background:var(--card);overflow:hidden"><img src="/couleurs/img/${n}.webp" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:16px"></div>`).join('');
 let roster=[];
 async function loadRoster(){
   if(!sb){$('fWho').innerHTML='<option value="">Liste indisponible</option>';return}
@@ -346,8 +348,13 @@ $('qBack').onclick=()=>{if(st.i>0){st.i--;save();renderQ()}};
 $('redo').onclick=()=>{st.ans=Array(20).fill(null);st.i=0;st.done=false;save();show('vQuiz');renderQ()};
 
 function openResult(){show('vResult');renderTop();sync();startPoll()}
+// Illustrations : ajouter le fichier dans /couleurs/img puis son nom ici
+const GIMG={R:'zeus',J:'dionysos',V:'hestia',B:'hephaistos',RJ:'apollon',RB:'athena',RV:'artemis',JV:'demeter',JB:'hermes',VB:'hades'};
+const GIMG_OK=new Set(['dionysos','hestia','hephaistos','apollon','athena','artemis','demeter','hermes','hades']);
+const gimg=k=>GIMG_OK.has(GIMG[k])?'/couleurs/img/'+GIMG[k]+'.webp':null;
+const gav=k=>gimg(k)?`<img class="gav" src="${gimg(k)}" alt="">`:'';
 function godCard(k,label){const g=GODS[k],cs=k.split('').map(x=>C.findIndex(c=>c.k===x));
-  return `<div class="god"><div class="small mute">${label}${cs.length>1?' · vos couleurs '+cn(cs[0])+' et '+cn(cs[1])+' sont au coude à coude':''}</div><div class="gn">${g.n}</div><div class="gt">${g.t} ${cs.map(chip).join(' ')}</div><div>${g.d}</div>
+  return `<div class="god"><div class="small mute">${label}${cs.length>1?' · vos couleurs '+cn(cs[0])+' et '+cn(cs[1])+' sont au coude à coude':''}</div>${gimg(k)?`<img class="gimg" src="${gimg(k)}" alt="Illustration de ${g.n}" loading="lazy">`:''}<div class="gn">${g.n}</div><div class="gt">${g.t} ${cs.map(chip).join(' ')}</div><div>${g.d}</div>
   <div class="qd"><div class="ok"><h4>Qualités</h4><ul>${g.q.map(x=>`<li>${x}</li>`).join('')}</ul></div><div class="ko"><h4>Défauts</h4><ul>${g.x.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
   <div class="pw"><div><b>Super-pouvoir</b><br>${g.p}</div><div><b>Talon d'Achille</b><br>${g.a}</div></div></div>`}
 function renderTop(){
@@ -412,8 +419,8 @@ function renderSeen(r){
       :`<b>Vous vous voyez ${cn(d)}, vos collègues vous voient plutôt ${top.map(cn).join(' ou ')}.</b> Ce qu'ils perçoivent : ${top.map(i=>C[i].f.toLowerCase()).join(' / ')}<br><span class="mute">À en discuter : quels comportements leur donnent cette image ?</span>`;
     const hidden=[0,1,2,3].filter(i=>p[i]>=.3&&v[i]===0);
     const gMe=godKey(s,ECART),gThem=godSeen(v),G2=GODS[gThem];
-    const godLine=gMe===gThem?`<div class="insight"><b>Vos collègues voient aussi en vous ${G2.n}.</b> Aucun doute possible : l'Olympe est unanime.</div>`
-      :`<div class="insight"><b>Vous vous voyez ${GODS[gMe].n}… vos collègues voient en vous ${G2.n}, ${G2.t[0].toLowerCase()+G2.t.slice(1)} !</b><br>Ce qu'ils remarquent : ${G2.q[0].toLowerCase()}, ${G2.q[1].toLowerCase()}. Et peut-être aussi : ${G2.x[0].toLowerCase()} 😉</div>`;
+    const godLine=gMe===gThem?`<div class="insight">${gav(gThem)}<b>Vos collègues voient aussi en vous ${G2.n}.</b> Aucun doute possible : l'Olympe est unanime.</div>`
+      :`<div class="insight">${gav(gThem)}<b>Vous vous voyez ${GODS[gMe].n}… vos collègues voient en vous ${G2.n}, ${G2.t[0].toLowerCase()+G2.t.slice(1)} !</b><br>Ce qu'ils remarquent : ${G2.q[0].toLowerCase()}, ${G2.q[1].toLowerCase()}. Et peut-être aussi : ${G2.x[0].toLowerCase()} 😉</div>`;
     $('rSeen').innerHTML=godLine+`<div class="cmp">${C.map((c,i)=>`<span style="grid-row:span 2;font-weight:600">${c.s} ${c.n}<small style="display:block;font-weight:400;font-size:12px;opacity:.8">${gn(i)}</small></span><span class="t"><i style="width:${Math.round(p[i]*100)}%;background:${col(i)}"></i></span><span class="t"><i style="width:${Math.round(q[i]*100)}%;background:${col(i)};opacity:.45"></i></span>`).join('')}<span></span><span class="lab">Barre pleine : moi · barre claire : les autres (${n} collègue${n>1?'s':''} · principale 2 pts, secondaire 1 pt)</span></div><div class="insight">${msg}</div>`+
       (hidden.length?`<div class="insight">Côté peu visible : votre part ${hidden.map(cn).join(' et ')} ressort dans votre questionnaire, mais personne ne l'a désignée. Elle se voit peut-être peu au travail.</div>`:'');
   }
@@ -573,7 +580,7 @@ function renderAdmin(){
     const act=`<button class="del" data-id="${esc(e.id)}" aria-label="Supprimer ${esc(nm(e))}">×</button>${e.claimed_at?`<button class="del free" data-id="${esc(e.id)}" style="font-size:13px">Libérer</button>`:''}`;
     if(!e.s)return `<tr><td><b>${esc(nm(e))}</b></td><td colspan="5" class="small mute">${e.claimed_at?'Questionnaire en cours…':'Pas encore connecté(e)'}${e.nv?` · ${e.nv} vote(s) reçu(s)`:''}</td><td>${act}</td></tr>`;
     const m=matchOf(e),n=total(e.v),gap=n&&!topV(e.v).includes(dom(e.s));
-    return `<tr><td><b>${esc(nm(e))}</b></td><td>${chip(dom(e.s))} ${chip(sec(e.s))}</td><td><b>${GODS[godKey(e.s,ECART)].n}</b>${n?`<br><span class="small mute">selon les collègues : ${GODS[godSeen(e.v)].n}</span>`:''}</td><td>${n?topV(e.v).map(chip).join(' ')+` <span class="small mute">(${e.nv} vote${e.nv>1?'s':''})</span>`+(gap?' <b class="small err">≠ écart</b>':' <span class="small mute">= aligné</span>'):'<span class="small mute">—</span>'}</td><td>${m?esc(nm(m.b))+` <span class="small mute">${Math.round(m.bs*100)} %</span>`:''}</td><td>${m?esc(nm(m.w))+' '+chip(dom(m.w.s)):''}</td><td>${act}</td></tr>`}).join('')
+    return `<tr><td><b>${esc(nm(e))}</b></td><td>${chip(dom(e.s))} ${chip(sec(e.s))}</td><td>${gav(godKey(e.s,ECART))}<b>${GODS[godKey(e.s,ECART)].n}</b>${n?`<br><span class="small mute">selon les collègues : ${GODS[godSeen(e.v)].n}</span>`:''}</td><td>${n?topV(e.v).map(chip).join(' ')+` <span class="small mute">(${e.nv} vote${e.nv>1?'s':''})</span>`+(gap?' <b class="small err">≠ écart</b>':' <span class="small mute">= aligné</span>'):'<span class="small mute">—</span>'}</td><td>${m?esc(nm(m.b))+` <span class="small mute">${Math.round(m.bs*100)} %</span>`:''}</td><td>${m?esc(nm(m.w))+' '+chip(dom(m.w.s)):''}</td><td>${act}</td></tr>`}).join('')
     :'<tr><td colspan="7" class="mute">La liste est vide : ajoutez vos participants ci-dessus. </td></tr>';
   renderCompat();
 }
