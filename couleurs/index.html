@@ -230,7 +230,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
       </details></div>
     <div class="step"><b>2. Présentation des profils</b><div class="row-b"><a class="btn ghost" href="#profils">Voir les profils</a><a class="btn ghost dlDeck" href="/couleurs/profils-4-couleurs.pptx" download="profils-4-couleurs.pptx">Télécharger le PowerPoint</a><a class="btn ghost" href="/couleurs/quel-dieu-es-tu.ppt" download="quel-dieu-es-tu.ppt">Version .ppt (Office 97-2003)</a><span class="small mute dlMsg" style="align-self:center"></span></div></div>
     <div class="step"><b>3. Chacun évalue les autres</b><p class="small" id="st3"></p><button class="btn" id="voteBtn" type="button">Ouvrir les votes</button></div>
-    <div class="step"><b>4. Bilan sur toute l'équipe</b><div class="row-b"><a class="btn ghost" href="#harmonie">Diagramme de l'harmonie →</a></div></div>
+    <div class="step"><b>4. Bilan sur toute l'équipe</b><div class="row-b"><a class="btn ghost" href="#harmonie">Diagramme de l'harmonie →</a><button class="btn ghost xlsBtn" type="button">Télécharger le bilan Excel</button></div><p class="small mute xlsMsg"></p></div>
   </div>
   <div class="kpis" id="aKpis"></div>
   <p id="aGap"></p>
@@ -240,6 +240,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
     <div class="field"><label for="cWho">Personne</label><select id="cWho"></select></div>
     <div id="cList"></div>
   </div>
+  <button class="btn ghost xlsBtn" type="button">Télécharger le bilan Excel</button>
+  <span class="small mute xlsMsg"></span>
   <button class="btn ghost" id="copyAll">Copier tous les résultats (pour Excel)</button> <span class="small mute" id="copyMsg"></span>
 </main>
 
@@ -651,6 +653,97 @@ $('gCur').textContent=data.nom||JEU;
   $('st1').textContent=`${rows.length} test${rows.length>1?'s':''} terminé${rows.length>1?'s':''} sur ${all.length} inscrit${all.length>1?'s':''}. Projetez le QR code ci-dessus.`;
   renderPap();renderAdmin();if(!$('vHarmony').classList.contains('hide'))renderHarmony();
 }
+// ---------- Bilan Excel (fichier .xlsx écrit à la main avec JSZip) ----------
+const PROGRES=["prendre le temps d'écouter et d'associer les autres aux décisions","aller au bout de vos idées et organiser votre temps","oser exprimer votre avis et vos besoins, même en cas de désaccord","accepter parfois le « suffisamment bien » pour avancer plus vite"];
+const CULTIVER=["oser trancher et décider plus vite, ensemble","laisser plus de place aux idées nouvelles et à l'enthousiasme","prendre le temps de l'écoute et du soutien mutuel","soigner la rigueur, la préparation et le suivi"];
+const lc=s=>s.charAt(0).toLowerCase()+s.slice(1);
+function bilanTexte(e){
+  const k=godKey(e.s,ECART),g=GODS[k],d=dom(e.s),cs=k.split('').map(x=>C.findIndex(c=>c.k===x));
+  let t=`Bravo ${nm(e)} ! Votre divinité est ${g.n}, ${lc(g.t)} (${cs.map(i=>C[i].n).join(' et ')}). `;
+  t+=`Vos points forts : ${g.q.slice(0,3).map(lc).join(', ')}. Votre super-pouvoir : ${lc(g.p)} `;
+  t+=`Votre piste de progrès : ${PROGRES[d]}. `;
+  if(total(e.v)>0){const k2=godSeen(e.v),g2=GODS[k2];
+    t+=k2===k?`Vos collègues vous voient aussi comme ${g2.n} : vous montrez bien qui vous êtes. `:`Vos collègues voient aussi en vous ${g2.n}, ${lc(g2.t)} : ils apprécient notamment votre côté « ${lc(g2.q[0])} ». Une belle facette à cultiver ! `}
+  const o=rows.filter(x=>x.id!==e.id).map(x=>({x,v:sim(e.s,x.s)})).sort((a,b)=>b.v-a.v);
+  if(o.length){t+=`Vous êtes très proche de ${o.slice(0,2).map(y=>`${nm(y.x)} (${Math.round(y.v*100)} %)`).join(' et ')}. `;
+    const w=o[o.length-1].x;t+=`Et vous vous complétez particulièrement bien avec ${nm(w)} : ${lc(tip(d,dom(w.s)))} `}
+  return t+'Merci pour votre participation !'}
+const xesc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+// styles : 0 normal · 1 titre · 2 en-tête · 3 texte encadré · 4 pourcentage · 5 gras encadré · 6 sous-titre · 7-10 couleurs R J V B · 11 nombre centré · 12 section
+function sheetXml(rowsData,widths,opts={}){
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>';
+  x+=opts.freeze?`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${opts.freeze}" topLeftCell="A${opts.freeze+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`:'<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>';
+  x+='<cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
+  rowsData.forEach((r,ri)=>{if(!r)return;const cells=r.cells||r;let hgt=r.h?` ht="${r.h}" customHeight="1"`:'';
+    x+=`<row r="${ri+1}"${hgt}>`+cells.map((c,ci)=>{if(c==null)return '';const v=typeof c==='object'?c:{v:c};const ref=colL(ci)+(ri+1),st=v.s?` s="${v.s}"`:'';
+      return typeof v.v==='number'?`<c r="${ref}"${st}><v>${v.v}</v></c>`:`<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xesc(v.v)}</t></is></c>`}).join('')+'</row>'});
+  x+='</sheetData>'+(opts.merge?`<mergeCells count="${opts.merge.length}">${opts.merge.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'')+'<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  return x}
+const lineH=(txt,w)=>Math.max(1,Math.ceil(String(txt).length/(w*1.2)))*14.5+5;
+async function downloadXlsx(btn){
+  const say=m=>document.querySelectorAll('.xlsMsg').forEach(e=>e.textContent=m),label=btn.textContent;
+  if(!rows.length){say('Pas encore de résultats à exporter.');return}
+  btn.textContent='Préparation…';
+  try{
+    if(!window.JSZip)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    const gname=$('gCur').textContent||JEU,today=new Date().toLocaleDateString('fr-FR');
+    const people=rows.slice().sort((a,b)=>nm(a).localeCompare(nm(b),'fr')),seen=people.filter(e=>total(e.v)>0);
+    const avg=[0,1,2,3].map(i=>people.reduce((a,e)=>a+pct(e.s)[i],0)/people.length);
+    const ord=[0,1,2,3].sort((a,b)=>avg[b]-avg[a]),gaps=seen.filter(e=>!topV(e.v).includes(dom(e.s))).length;
+    // Onglet 1 : l'équipe
+    const S1=[],m1=[];const push=(r,h)=>{S1.push(h?{cells:r,h}:r)};
+    push([{v:'Quel dieu es-tu ? · Bilan de la séance',s:1}],28);m1.push('A1:D1');
+    push([{v:`Groupe : ${gname} · ${today} · ${people.length} participant${people.length>1?'s':''}${seen.length?` · ${seen.length} évalué${seen.length>1?'s':''} par leurs collègues`:''}`,s:6}]);m1.push('A2:D2');
+    push([]);push([{v:"Les forces de l'équipe",s:12}]);
+    const forces=`Notre équipe est riche en ${C[ord[0]].n} (${gn(ord[0])}) et en ${C[ord[1]].n} (${gn(ord[1])}) : ${lc(C[ord[0]].f)} Et aussi : ${lc(C[ord[1]].f)}`;
+    push([{v:forces,s:3}],lineH(forces,125));m1.push(`A${S1.length}:D${S1.length}`);
+    const cult=`Une énergie à cultiver ensemble : le ${C[ord[3]].n} (${gn(ord[3])}), pour ${CULTIVER[ord[3]]}. Les profils ${C[ord[3]].n} de l'équipe sont de précieux alliés pour cela !`;
+    push([{v:cult,s:3}],lineH(cult,110));m1.push(`A${S1.length}:D${S1.length}`);
+    if(seen.length){const r=`Regards croisés : ${seen.length-gaps} personne${seen.length-gaps>1?'s sont perçues':' est perçue'} par les collègues comme ${seen.length-gaps>1?'elles se voient':'elle se voit'}, et ${gaps} ${gaps>1?'découvrent':'découvre'} une nouvelle facette d'${gaps>1?'elles':'elle'}-même${gaps>1?'s':''} à travers le regard des autres.`;push([{v:r,s:3}],lineH(r,110));m1.push(`A${S1.length}:D${S1.length}`)}
+    push([]);push([{v:"L'énergie du groupe",s:12}]);push([{v:'Couleur',s:2},{v:'Divinité',s:2},{v:'Part moyenne',s:2},{v:'Dominante chez',s:2}]);
+    C.forEach((c,i)=>push([{v:c.n,s:7+i},{v:gn(i),s:5},{v:Math.round(avg[i]*1000)/1000,s:4},{v:people.filter(e=>dom(e.s)===i).length,s:11}]));
+    push([]);push([{v:"Les divinités de l'équipe",s:12}]);push([{v:'Divinité',s:2},{v:'Couleurs',s:2},{v:'Nombre',s:2},{v:'Participants',s:2}]);
+    GODKEYS.forEach(k=>{const m=people.filter(e=>godKey(e.s,ECART)===k);if(!m.length)return;const names=m.map(nm).join(', ');
+      push([{v:GODS[k].n+' · '+lc(GODS[k].t),s:5},{v:k.split('').map(x=>C.find(c=>c.k===x).n).join(' + '),s:3},{v:m.length,s:11},{v:names,s:3}],Math.max(lineH(names,60),lineH(GODS[k].n+' · '+GODS[k].t,40)))});
+    // Onglet 2 : bilan individuel
+    const H=['Participant','Sa divinité','Couleur dominante','Couleur secondaire','Rouge (Zeus)','Jaune (Dionysos)','Vert (Hestia)','Bleu (Héphaïstos)','Vue par ses collègues','Le plus compatible','Le plus complémentaire','Message personnel'];
+    const S2=[{cells:H.map(v=>({v,s:2})),h:44}];
+    people.forEach(e=>{const m=matchOf(e),msg=bilanTexte(e);
+      S2.push({cells:[{v:nm(e),s:5},{v:GODS[godKey(e.s,ECART)].n,s:3},{v:cn(dom(e.s)),s:7+dom(e.s)},{v:cn(sec(e.s)),s:3},...e.s.map(n=>({v:n,s:11})),{v:total(e.v)?GODS[godSeen(e.v)].n:'—',s:3},{v:m?`${nm(m.b)} (${Math.round(m.bs*100)} %)`:'',s:3},{v:m?nm(m.w):'',s:3},{v:msg,s:3}],h:lineH(msg,90)})});
+    const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0%"/></numFmts>
+<fonts count="7"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="16"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><i/><sz val="11"/><color rgb="FF5B6170"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF1A1500"/><name val="Arial"/></font><font><b/><sz val="13"/><color rgb="FF16181D"/><name val="Arial"/></font></fonts>
+<fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF16181D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2412F"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2C230"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3EA85A"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F6FD0"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F7"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD5D8DF"/></left><right style="thin"><color rgb="FFD5D8DF"/></right><top style="thin"><color rgb="FFD5D8DF"/></top><bottom style="thin"><color rgb="FFD5D8DF"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="5" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="2" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="2" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+    const zip=new JSZip();
+    zip.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    zip.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    zip.file('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bilan de l\'équipe" sheetId="1" r:id="rId1"/><sheet name="Bilan individuel" sheetId="2" r:id="rId2"/></sheets></workbook>');
+    zip.file('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    zip.file('xl/styles.xml',styles);
+    zip.file('xl/worksheets/sheet1.xml',sheetXml(S1,[42,22,16,60],{merge:m1}));
+    zip.file('xl/worksheets/sheet2.xml',sheetXml(S2,[20,14,20,20,11,11,11,12,16,24,20,95],{freeze:1}));
+    const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('Bilan ' +gname).replace(/[^\p{L}\p{N} _.-]/gu,'').trim()+'.xlsx';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('✓ Bilan Excel téléchargé.');
+  }catch(err){say('Création du fichier impossible, réessayez.')}
+  btn.textContent=label}
+document.querySelectorAll('.xlsBtn').forEach(b=>b.onclick=()=>downloadXlsx(b));
 function matchOf(e){const o=rows.filter(x=>x.id!==e.id);if(!o.length)return null;let b=o[0],w=o[0];for(const x of o){if(sim(e.s,x.s)>sim(e.s,b.s))b=x;if(sim(e.s,x.s)<sim(e.s,w.s))w=x}return{b,w,bs:sim(e.s,b.s)}}
 function renderAdmin(){
   const cnt=[0,0,0,0];rows.forEach(e=>cnt[dom(e.s)]++);
