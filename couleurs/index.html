@@ -501,7 +501,9 @@ function renderHarmony(){
   const jit=i=>{const a=i*2.399,r=4+(i%3)*2;return[Math.cos(a)*r,Math.sin(a)*r]};
   const list=rows.slice().sort((a,b)=>a.id<b.id?-1:1),seen=list.filter(e=>total(e.v)>0);
   const dot=(x,y,i,hollow)=>hollow?`<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="${col(i)}" stroke-width="3"/>`:`<circle cx="${x}" cy="${y}" r="8" fill="${col(i)}" stroke="#fff" stroke-width="2"/>`;
-  const lab=(x,y,e)=>hNames?`<text x="${x>ox+S*.8?x-12:x+12}" y="${y+4}" text-anchor="${x>ox+S*.8?'end':'start'}" font-size="${W<520?10:12}" font-weight="600" fill="currentColor" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc(nm(e))}</text>`:'';
+  const lab=(x,y,e)=>{if(!hNames)return '';const r=x>ox+S*.8,tx=r?x-12:x+12,fz=W<520?10:12,
+    god=hMode==='autres'?GODS[godSeen(e.v)].n:hMode==='ecarts'?(godKey(e.s,ECART)===godSeen(e.v)?GODS[godSeen(e.v)].n+' (=)':GODS[godKey(e.s,ECART)].n+' → '+GODS[godSeen(e.v)].n):GODS[godKey(e.s,ECART)].n;
+    return `<text x="${tx}" y="${y}" text-anchor="${r?'end':'start'}" font-size="${fz}" fill="currentColor" stroke="var(--bg)" stroke-width="3" paint-order="stroke"><tspan x="${tx}" font-weight="600">${esc(nm(e))}</tspan><tspan x="${tx}" dy="${fz+1}" font-style="italic" opacity=".8">${esc(god)}</tspan></text>`};
   let pts=[],legend='';
   if(hMode==='soi'){pts=list.map(e=>e.s);h+=list.map((e,k)=>{const[p,q]=pos(e.s),[jx,jy]=jit(k);return dot(X(p)+jx,Y(q)+jy,dom(e.s))+lab(X(p)+jx,Y(q)+jy,e)}).join('');legend=`Chaque point est une personne, placée d'après son questionnaire (${list.length} personne${list.length>1?'s':''}). Le grand cercle est le centre de gravité du groupe.`}
   else if(hMode==='autres'){pts=seen.map(e=>e.v);h+=seen.map((e,k)=>{const[p,q]=pos(e.v),[jx,jy]=jit(k);return dot(X(p)+jx,Y(q)+jy,topV(e.v)[0])+lab(X(p)+jx,Y(q)+jy,e)}).join('');legend=`Chaque point est une personne, placée d'après les votes de ses collègues (${seen.length} personne${seen.length>1?'s ont':' a'} reçu des votes). Le grand cercle est le centre de gravité du groupe.`}
