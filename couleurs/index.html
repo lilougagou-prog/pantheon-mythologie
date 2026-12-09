@@ -550,8 +550,8 @@ if(!document.fullscreenEnabled)$('hFull').classList.add('hide');
 $('hFull').onclick=async()=>{try{await $('vHarmony').requestFullscreen()}catch(e){$('hFull').classList.add('hide')}};
 const HEX={R:'#e2412f',J:'#f2c230',V:'#3ea85a',B:'#2f6fd0'};
 function wrapText(ctx,txt,x,y,maxW,lh){const words=txt.split(' ');let line='';for(const w of words){const test=line?line+' '+w:w;if(ctx.measureText(test).width>maxW&&line){ctx.fillText(line,x,y);y+=lh;line=w}else line=test}if(line){ctx.fillText(line,x,y);y+=lh}return y}
-$('hPng').onclick=()=>{
-  const svg=$('hSvg'),w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return;
+function harmonyCanvas(){return new Promise((resolve,reject)=>{
+  const svg=$('hSvg'),w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return reject(new Error('size'));
   let src=svg.outerHTML.replace('<svg ',`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w*2}" height="${h*2}" font-family="Arial, sans-serif" color="#16181d" `);
   src=src.replace(/var\(--bg\)/g,'#ffffff').replace(/var\(--([RJVB])\)/g,(m,k)=>HEX[k]).replace(/currentColor/g,'#16181d');
   const img=new Image();
@@ -572,13 +572,27 @@ $('hPng').onclick=()=>{
       const H2=H+60+lines.length*30,cv2=document.createElement('canvas');cv2.width=W;cv2.height=H2;const x2=cv2.getContext('2d');x2.fillStyle='#fff';x2.fillRect(0,0,W,H2);x2.drawImage(cv,0,0);
       x2.fillStyle='#16181d';x2.font='700 26px Arial';x2.fillText(document.querySelector('#hList h3')?.textContent||'',40,H+20);x2.font='20px Arial';
       lines.forEach(([k,l],j)=>{x2.fillStyle='#16181d';x2.fillText(l,40,H+60+j*30)});cv=cv2}
-    cv.toBlob(b=>{if(!b){$('hPngMsg').textContent='Export impossible sur ce navigateur.';return}
-      const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='harmonie-'+JEU+'.png';document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(a.href),4000);$('hPngMsg').textContent='Image téléchargée ✓'},'image/png');
+    resolve(cv);
   };
-  img.onerror=()=>{$('hPngMsg').textContent='Export impossible sur ce navigateur.'};
+  img.onerror=()=>reject(new Error('svg'));
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(src);
-};
+})}
+$('hPng').onclick=async()=>{
+  try{const cv=await harmonyCanvas();cv.toBlob(b=>{if(!b){$('hPngMsg').textContent='Export impossible sur ce navigateur.';return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='harmonie-'+JEU+'.png';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);$('hPngMsg').textContent='Image téléchargée ✓'},'image/png')}
+  catch(e){$('hPngMsg').textContent='Export impossible sur ce navigateur.'}};
+// Les 3 cartes en PNG (pour le bilan Excel), dessinées hors écran
+async function harmonyPngs(){
+  const v=$('vHarmony'),wasHidden=v.classList.contains('hide'),saved=[hMode,hLabel],css=v.getAttribute('style')||'',out=[];
+  v.classList.remove('hide');v.setAttribute('style','position:absolute;left:-20000px;top:0;width:900px;display:block');hLabel='num';
+  try{for(const m of ['soi','autres','ecarts']){if(m!=='soi'&&!rows.some(e=>total(e.v)>0))continue;
+      hMode=m;renderHarmony();await new Promise(r=>requestAnimationFrame(r));
+      const cv=await harmonyCanvas(),buf=await new Promise((ok,ko)=>cv.toBlob(b=>b?b.arrayBuffer().then(ok):ko(new Error('png')),'image/png'));
+      out.push({m,buf,w:cv.width,h:cv.height})}}
+  finally{[hMode,hLabel]=saved;v.setAttribute('style',css);if(wasHidden)v.classList.add('hide');else renderHarmony();
+    document.querySelectorAll('#hMode button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.h===hMode)))}
+  return out}
 const hRO=new ResizeObserver(()=>{if(!$('vHarmony').classList.contains('hide'))renderHarmony()});hRO.observe($('hSvg'));
 function renderProfils(){
   $('pCols').innerHTML=C.map((c,i)=>`<div class="pcol"><div class="ph ${c.k}" style="background:${col(i)};color:${fg(i)}"><div style="font-size:30px;line-height:1">${c.s}</div><h3>${c.n} · ${gn(i)}</h3><div><b>${c.t}</b> · ${c.m}</div></div>
@@ -672,7 +686,7 @@ const xesc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
 const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
 // styles : 0 normal · 1 titre · 2 en-tête · 3 texte encadré · 4 pourcentage · 5 gras encadré · 6 sous-titre · 7-10 couleurs R J V B · 11 nombre centré · 12 section
 function sheetXml(rowsData,widths,opts={}){
-  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>';
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>';
   x+=opts.freeze?`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${opts.freeze}" topLeftCell="A${opts.freeze+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`:'<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>';
   x+='<cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
   rowsData.forEach((r,ri)=>{if(!r)return;const cells=r.cells||r;let hgt=r.h?` ht="${r.h}" customHeight="1"`:'';
@@ -730,11 +744,21 @@ async function downloadXlsx(btn){
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
 <xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
-    const zip=new JSZip();
-    zip.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    let maps=[];try{maps=await harmonyPngs()}catch(e){maps=[]}
+    const zip0=new JSZip(),zip={file:(p,d)=>zip0.file(p,d,{createFolders:false}),generateAsync:o=>zip0.generateAsync(o)},hasMaps=maps.length>0;
+    const MT={soi:'Comme on se voit',autres:'Comme les autres nous voient',ecarts:'Les écarts : comme on se voit → comme les autres nous voient'};
+    if(hasMaps){const S3=[],anchors=[];let r=0;S3[r++]={cells:[{v:"Les cartes de l'harmonie du groupe",s:1}],h:28};
+      maps.forEach((mp,i)=>{r++;S3[r++]={cells:[{v:MT[mp.m],s:12}],h:22};const wpx=900,hpx=Math.round(mp.h*wpx/mp.w);
+        anchors.push(`<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${wpx*9525}" cy="${hpx*9525}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i+2}" name="Carte ${i+1}" descr="${xesc(MT[mp.m])}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i+1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${wpx*9525}" cy="${hpx*9525}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`);
+        r+=Math.ceil(hpx/20)+1;zip.file(`xl/media/carte${i+1}.png`,mp.buf)});
+      zip.file('xl/worksheets/sheet3.xml',sheetXml(S3,[150]).replace('</worksheet>','').replace(/<pageSetup[^>]*\/>$/,'')+'<pageSetup orientation="portrait" fitToWidth="1" fitToHeight="0"/><drawing r:id="rId1"/></worksheet>');
+      zip.file('xl/worksheets/_rels/sheet3.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>');
+      zip.file('xl/drawings/drawing1.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+anchors.join('')+'</xdr:wsDr>');
+      zip.file('xl/drawings/_rels/drawing1.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+maps.map((m,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/carte${i+1}.png"/>`).join('')+'</Relationships>')}
+    zip.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'+(hasMaps?'<Default Extension="png" ContentType="image/png"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':'')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
     zip.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-    zip.file('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bilan de l\'équipe" sheetId="1" r:id="rId1"/><sheet name="Bilan individuel" sheetId="2" r:id="rId2"/></sheets></workbook>');
-    zip.file('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    zip.file('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bilan de l\'équipe" sheetId="1" r:id="rId1"/><sheet name="Bilan individuel" sheetId="2" r:id="rId2"/>'+(hasMaps?'<sheet name="Cartes" sheetId="3" r:id="rId4"/>':'')+'</sheets></workbook>');
+    zip.file('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'+(hasMaps?'<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>':'')+'</Relationships>');
     zip.file('xl/styles.xml',styles);
     zip.file('xl/worksheets/sheet1.xml',sheetXml(S1,[42,22,16,60],{merge:m1}));
     zip.file('xl/worksheets/sheet2.xml',sheetXml(S2,[20,14,20,20,11,11,11,12,16,24,20,95],{freeze:1}));
