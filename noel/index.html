@@ -38,6 +38,16 @@ h1{font:400 clamp(30px,7vw,44px)/1.05 Caprasimo,Georgia,serif;text-wrap:balance;
 .tag .bud{display:inline-block;background:var(--red);color:#fff;border-radius:999px;padding:6px 16px;font-weight:800;white-space:nowrap}
 .tag .note{font-size:14px;margin:16px 0 0;opacity:.8}
 .empty{margin-top:28px;color:var(--muted);font-size:17px}
+.suivi{margin-top:22px;background:linear-gradient(170deg,var(--kraft),var(--kraft2));color:var(--kink);border-radius:18px;padding:20px 18px;text-align:left;box-shadow:0 16px 36px rgba(0,0,0,.35)}
+.suivi .cnt{font:400 28px/1.1 Caprasimo,serif;margin:0 0 4px;text-align:center}
+.suivi .hint{font-size:14px;text-align:center;margin:0 0 14px;opacity:.8}
+.suivi ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.suivi li{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.45);border-radius:14px;padding:8px 12px}
+.suivi li img{width:48px;height:48px;border-radius:50%;object-fit:cover;object-position:50% 20%;background:#fff;flex:none}
+.suivi li b{flex:1;font-size:17px}
+.suivi li span{font-size:14px;font-weight:800;white-space:nowrap}
+.suivi li.ok span{color:#1d6b3f}.suivi li.no span{color:#a8321f}
+.btn{margin-top:16px;width:100%;min-height:46px;border:0;border-radius:999px;background:#14462f;color:#fff;font:800 16px Figtree,sans-serif;cursor:pointer}
 </style>
 <main class="wrap">
   <img class="av" id="me" alt="" hidden>
@@ -52,6 +62,12 @@ h1{font:400 clamp(30px,7vw,44px)/1.05 Caprasimo,Georgia,serif;text-wrap:balance;
       <p class="note">Garde ce lien : il te montrera toujours ce tirage.</p>
     </div>
   </div>
+  <section class="suivi" id="suivi" hidden>
+    <p class="cnt" id="cnt">Chargement…</p>
+    <p class="hint">Tu vois seulement qui a ouvert son lien, jamais qui a tiré qui.</p>
+    <ul id="list"></ul>
+    <button class="btn" id="refresh" type="button">Actualiser</button>
+  </section>
   <p class="empty" id="empty" hidden>Ouvre le lien personnel que tu as reçu pour découvrir ton tirage.</p>
 </main>
 <script>
@@ -65,7 +81,29 @@ function dec(hex,code){
   let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(b).trim()}catch(e){return null}
   return t.startsWith("OK:")?t.slice(3):null;
 }
+const $=id=>document.getElementById(id);
+function api(body){return fetch("/api/noel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(r=>r.ok?r.json():Promise.reject(r.status))}
+const fmt=d=>new Date(d).toLocaleString("fr-FR",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+function suivi(){
+  $("cnt").textContent="Chargement…";
+  api({action:"suivi"}).then(d=>{
+    const L=d.participants||[],k=L.filter(x=>x.vu).length;
+    $("cnt").textContent=k===L.length?"Tout le monde a vu son tirage !":k+" sur "+L.length+" ont vu leur tirage";
+    $("list").innerHTML="";
+    for(const x of L){
+      const li=document.createElement("li");li.className=x.vu?"ok":"no";
+      const im=document.createElement("img");im.alt="";if(IMG[x.nom])im.src="/noel/img/"+IMG[x.nom]+".jpg";
+      const b=document.createElement("b");b.textContent=x.nom==="Leila"?"Leïla":x.nom;
+      const s=document.createElement("span");s.textContent=x.vu?"Vu le "+fmt(x.vu):"Pas encore";
+      li.append(im,b,s);$("list").append(li);
+    }
+  }).catch(()=>{$("cnt").textContent="Suivi indisponible pour l'instant";});
+}
+$("refresh").addEventListener("click",suivi);
 function go(){
+  const isSuivi=location.hash==="#suivi";
+  $("suivi").hidden=!isSuivi;
+  if(isSuivi){$("hang").hidden=true;$("empty").hidden=true;$("me").hidden=true;$("hi").textContent="Suivi des tirages";suivi();return}
   const c=location.hash.slice(1);let m=null;
   for(let i=0;i<D.length&&!m;i++){const r=dec(D[i].e,c);if(r)m={n:D[i].n,r}}
   document.getElementById("hang").hidden=!m;
@@ -74,6 +112,7 @@ function go(){
     document.getElementById("hi").textContent="Bonjour "+m.n+" ! Chut, c'est un secret.";
     document.getElementById("to").textContent="Tu offres un cadeau à…";
     document.getElementById("big").textContent=m.r;
+    api({action:"vu",code:location.hash.slice(1)}).catch(()=>{});
     const me=document.getElementById("me");me.src="/noel/img/"+IMG[m.n]+".jpg";me.alt=m.n;me.hidden=false;
     const p=document.getElementById("pimg");p.src="/noel/img/"+IMG[m.r]+".jpg";p.alt="Portrait de "+m.r;document.getElementById("ph").hidden=false;
   }else document.getElementById("hi").textContent="Chut, c'est un secret !";
