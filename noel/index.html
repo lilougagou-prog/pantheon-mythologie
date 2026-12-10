@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secret Santa de la famille</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: chaleureux, familial, un peu malicieux.
+   IDEA: une seule étiquette cadeau en kraft, suspendue à un ruban, adressée à la personne.
+   PICTURE: l'étiquette elle-même, qui porte le nom tiré.
+   COLOUR and TYPE: vert sapin, kraft, rouge ruban ; Caprasimo pour les titres, Figtree pour le texte.
+   LAYOUT: un seul objet centré sur un écran. */
+:root{color-scheme:light dark;--bg:light-dark(#14462f,#0c2a1d);--bg2:light-dark(#0f3a26,#081f15);--ink:#f6f1e6;--muted:light-dark(#cfe0d4,#a9c2b2);--kraft:#dcbc8e;--kraft2:#c9a370;--kink:#3a2a17;--red:#d8352f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px 40px;background:radial-gradient(1000px 600px at 50% -10%,color-mix(in srgb,var(--bg) 70%,#3c8a5e),var(--bg) 60%,var(--bg2));color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;text-align:center}
+h1{font:400 clamp(30px,7vw,44px)/1.05 Caprasimo,Georgia,serif;text-wrap:balance;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 8px;font-size:17px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{width:min(440px,100%)}
+.hang{position:relative;margin:0 auto;width:min(340px,88vw);transform-origin:50% -60px;animation:sway 5s ease-in-out infinite;padding-top:60px}
+@keyframes sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+.hang::before{content:"";position:absolute;left:50%;top:0;width:3px;height:74px;translate:-50% 0;background:var(--red);border-radius:2px}
+.tag{position:relative;background:linear-gradient(170deg,var(--kraft),var(--kraft2));color:var(--kink);clip-path:polygon(24% 0,76% 0,100% 13%,100% 100%,0 100%,0 13%);border-radius:0 0 16px 16px;padding:54px 22px 30px;box-shadow:0 16px 36px rgba(0,0,0,.35)}
+.tag::before{content:"";position:absolute;top:16px;left:50%;translate:-50% 0;width:18px;height:18px;border-radius:50%;background:var(--bg2);box-shadow:inset 0 0 0 4px var(--kraft2)}
+.av{display:block;width:76px;height:76px;margin:0 auto 10px;border-radius:50%;object-fit:cover;object-position:50% 20%;background:#fff;border:3px solid var(--kraft);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.photo{display:block;width:78%;margin:12px auto 4px;background:#fff;padding:10px 10px 6px;box-shadow:0 8px 18px rgba(58,42,23,.3);rotate:-2deg}
+.photo img{display:block;width:100%;aspect-ratio:4/5;object-fit:contain;object-position:50% 0}
+.tag .to{font-size:16px;font-weight:600;margin:0}
+.tag .big{font:clamp(40px,12vw,56px)/1.05 Caprasimo,serif;color:var(--red);margin:10px 0 14px;overflow-wrap:anywhere}
+.tag .bud{display:inline-block;background:var(--red);color:#fff;border-radius:999px;padding:6px 16px;font-weight:800;white-space:nowrap}
+.tag .note{font-size:14px;margin:16px 0 0;opacity:.8}
+.empty{margin-top:28px;color:var(--muted);font-size:17px}
+</style>
+<main class="wrap">
+  <img class="av" id="me" alt="" hidden>
+  <h1>Secret Santa de la famille</h1>
+  <p class="sub" id="hi">Chut, c'est un secret !</p>
+  <div class="hang" id="hang" hidden>
+    <div class="tag">
+      <p class="to" id="to"></p>
+      <div class="photo" id="ph" hidden><img id="pimg" alt=""></div>
+      <div class="big" id="big"></div>
+      <span class="bud">Budget : 15 €</span>
+      <p class="note">Garde ce lien : il te montrera toujours ce tirage.</p>
+    </div>
+  </div>
+  <p class="empty" id="empty" hidden>Ouvre le lien personnel que tu as reçu pour découvrir ton tirage.</p>
+</main>
+<script>
+{
+const D=[{"n": "Michèle", "e": "392d51311a1b1b030755505a5646"}, {"n": "Djamel", "e": "7a3e0f3d171c52145b15584e1555"}, {"n": "Vali", "e": "363e083e53101514125216595955"}, {"n": "Morgane", "e": "397c523b07095617485942475617"}, {"n": "Ben", "e": "7a2f51331b075c444b455a4b1544"}, {"n": "Leila", "e": "242c0c295d1903a49e08515a4b47"}];
+const IMG={"Michèle":"michele","Djamel":"djamel","Vali":"vali","Morgane":"morgane","Ben":"ben","Leila":"leila"};
+function dec(hex,code){
+  code=String(code||"").trim().toLowerCase();if(code.length!==6)return null;
+  const k=new TextEncoder().encode(code),b=new Uint8Array(hex.length/2);
+  for(let i=0;i<b.length;i++)b[i]=parseInt(hex.substr(i*2,2),16)^k[i%6];
+  let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(b).trim()}catch(e){return null}
+  return t.startsWith("OK:")?t.slice(3):null;
+}
+function go(){
+  const c=location.hash.slice(1);let m=null;
+  for(let i=0;i<D.length&&!m;i++){const r=dec(D[i].e,c);if(r)m={n:D[i].n,r}}
+  document.getElementById("hang").hidden=!m;
+  document.getElementById("empty").hidden=!!m;
+  if(m){
+    document.getElementById("hi").textContent="Bonjour "+m.n+" ! Chut, c'est un secret.";
+    document.getElementById("to").textContent="Tu offres un cadeau à…";
+    document.getElementById("big").textContent=m.r;
+    const me=document.getElementById("me");me.src="/noel/img/"+IMG[m.n]+".jpg";me.alt=m.n;me.hidden=false;
+    const p=document.getElementById("pimg");p.src="/noel/img/"+IMG[m.r]+".jpg";p.alt="Portrait de "+m.r;document.getElementById("ph").hidden=false;
+  }else document.getElementById("hi").textContent="Chut, c'est un secret !";
+}
+go();addEventListener("hashchange",go);
+}
+</script>
+</body>
+</html>
