@@ -31,6 +31,9 @@ h1{font:400 clamp(30px,7vw,44px)/1.05 Caprasimo,Georgia,serif;text-wrap:balance;
 .tag{position:relative;background:linear-gradient(170deg,var(--kraft),var(--kraft2));color:var(--kink);clip-path:polygon(24% 0,76% 0,100% 13%,100% 100%,0 100%,0 13%);border-radius:0 0 16px 16px;padding:54px 22px 30px;box-shadow:0 16px 36px rgba(0,0,0,.35)}
 .tag::before{content:"";position:absolute;top:16px;left:50%;translate:-50% 0;width:18px;height:18px;border-radius:50%;background:var(--bg2);box-shadow:inset 0 0 0 4px var(--kraft2)}
 .av{display:block;width:76px;height:76px;margin:0 auto 10px;border-radius:50%;object-fit:cover;object-position:50% 20%;background:#fff;border:3px solid var(--kraft);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.fam{display:flex;justify-content:center;margin:0 auto 14px;padding-left:14px}
+.fam img{width:clamp(48px,14vw,64px);height:clamp(48px,14vw,64px);margin-left:-14px;border-radius:50%;object-fit:cover;object-position:50% 20%;background:#fff;border:3px solid var(--bg);box-shadow:0 4px 12px rgba(0,0,0,.3);transition:transform .2s}
+.fam img.me{border-color:var(--kraft);transform:scale(1.18);z-index:1;position:relative}
 .photo{display:block;width:78%;margin:12px auto 4px;background:#fff;padding:10px 10px 6px;box-shadow:0 8px 18px rgba(58,42,23,.3);rotate:-2deg}
 .photo img{display:block;width:100%;aspect-ratio:4/5;object-fit:contain;object-position:50% 0}
 .tag .to{font-size:16px;font-weight:600;margin:0}
@@ -50,7 +53,7 @@ h1{font:400 clamp(30px,7vw,44px)/1.05 Caprasimo,Georgia,serif;text-wrap:balance;
 .btn{margin-top:16px;width:100%;min-height:46px;border:0;border-radius:999px;background:#14462f;color:#fff;font:800 16px Figtree,sans-serif;cursor:pointer}
 </style>
 <main class="wrap">
-  <img class="av" id="me" alt="" hidden>
+  <div class="fam" id="fam" aria-label="La famille"></div>
   <h1>Secret Santa de la famille</h1>
   <p class="sub" id="hi">Chut, c'est un secret !</p>
   <div class="hang" id="hang" hidden>
@@ -82,6 +85,9 @@ function dec(hex,code){
   return t.startsWith("OK:")?t.slice(3):null;
 }
 const $=id=>document.getElementById(id);
+const FAM=["Ben","Morgane","Michèle","Vali","Leila","Djamel"];
+for(const n of FAM){const im=document.createElement("img");im.src="/noel/img/"+IMG[n]+".jpg";im.alt=n==="Leila"?"Leïla":n;im.title=im.alt;im.dataset.n=n;$("fam").append(im)}
+const setMe=n=>{for(const im of $("fam").children)im.classList.toggle("me",im.dataset.n===n)};
 function api(body){return fetch("/api/noel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(r=>r.ok?r.json():Promise.reject(r.status))}
 const fmt=d=>new Date(d).toLocaleString("fr-FR",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 function suivi(){
@@ -103,7 +109,7 @@ $("refresh").addEventListener("click",suivi);
 function go(){
   const isSuivi=location.hash==="#suivi";
   $("suivi").hidden=!isSuivi;
-  if(isSuivi){$("hang").hidden=true;$("empty").hidden=true;$("me").hidden=true;$("hi").textContent="Suivi des tirages";suivi();return}
+  if(isSuivi){$("hang").hidden=true;$("empty").hidden=true;setMe(null);$("hi").textContent="Suivi des tirages";suivi();return}
   const c=location.hash.slice(1);let m=null;
   for(let i=0;i<D.length&&!m;i++){const r=dec(D[i].e,c);if(r)m={n:D[i].n,r}}
   document.getElementById("hang").hidden=!m;
@@ -113,9 +119,9 @@ function go(){
     document.getElementById("to").textContent="Tu offres un cadeau à…";
     document.getElementById("big").textContent=m.r;
     api({action:"vu",code:location.hash.slice(1)}).catch(()=>{});
-    const me=document.getElementById("me");me.src="/noel/img/"+IMG[m.n]+".jpg";me.alt=m.n;me.hidden=false;
+    setMe(m.n);
     const p=document.getElementById("pimg");p.src="/noel/img/"+IMG[m.r]+".jpg";p.alt="Portrait de "+m.r;document.getElementById("ph").hidden=false;
-  }else document.getElementById("hi").textContent="Chut, c'est un secret !";
+  }else{document.getElementById("hi").textContent="Chut, c'est un secret !";setMe(null);document.getElementById("ph").hidden=true}
 }
 go();addEventListener("hashchange",go);
 }
